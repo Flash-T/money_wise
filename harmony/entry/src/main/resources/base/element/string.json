@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Money Wise entry module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Money Wise"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "该花吗"
+    }
+  ]
+}
