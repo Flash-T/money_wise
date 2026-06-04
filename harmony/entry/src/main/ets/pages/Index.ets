@@ -73,7 +73,7 @@ struct Index {
   @State loading: boolean = false
   @State message: string = '请先登录或注册'
 
-  @State apiBaseUrl: string = 'http://192.168.1.100:8080/api'
+  @State apiBaseUrl: string = 'http://192.168.0.34:8080/api'
   @State username: string = 'demo'
   @State password: string = '123456'
   @State nickname: string = '理性消费者'

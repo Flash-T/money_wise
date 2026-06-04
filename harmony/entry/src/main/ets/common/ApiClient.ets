@@ -10,7 +10,7 @@ export class ApiError extends Error {
 }
 
 export class ApiClient {
-  private baseUrl: string = 'http://192.168.1.100:8080/api'
+  private baseUrl: string = 'http://192.168.0.34:8080/api'
   private token: string = ''
 
   setBaseUrl(baseUrl: string): void {
@@ -67,6 +67,11 @@ export class ApiClient {
         return result
       }
       throw new ApiError(status, this.errorMessage(result, status))
+    } catch (err) {
+      if (err instanceof ApiError) {
+        throw err
+      }
+      throw new ApiError(0, `无法连接后端：${this.baseUrl}。请确认后端已启动，手机和电脑在同一 Wi-Fi，并允许 8080 端口访问。`)
     } finally {
       request.destroy()
     }

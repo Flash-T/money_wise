@@ -21,6 +21,19 @@ mvn spring-boot:run
 
 后端默认读取环境变量；本地开发也可以在 IDE run configuration 中配置 `.env` 内的值。
 
+如果只是想先用手机快速体验功能，可以不启动 MySQL，使用 H2 本地文件库：
+
+```powershell
+cd server
+mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
+```
+
+手机和电脑需在同一 Wi-Fi，App 里的 API 地址填写电脑 WLAN IP，例如：
+
+```text
+http://192.168.0.34:8080/api
+```
+
 ## AI 服务
 
 - DeepSeek 用于账单分类、消费合理性、后悔风险、报告和购买决策。
