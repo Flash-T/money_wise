@@ -25,6 +25,24 @@ class BillRow {
   }
 }
 
+class ParsedBillRow {
+  id: number = 0
+  merchant: string = ''
+  amountValue: number = 0
+  amount: string = ''
+  categoryName: string = ''
+  icon: Resource = $r('app.media.mw_bubble_tea')
+
+  constructor(id: number, merchant: string, amountValue: number, amount: string, categoryName: string, icon: Resource) {
+    this.id = id
+    this.merchant = merchant
+    this.amountValue = amountValue
+    this.amount = amount
+    this.categoryName = categoryName
+    this.icon = icon
+  }
+}
+
 class RiskRow {
   name: string = ''
   amount: string = ''
@@ -86,6 +104,14 @@ class TextPayload {
   source: string = 'TEXT'
 }
 
+class BillPayload {
+  amount: number = 0
+  type: string = 'EXPENSE'
+  categoryName: string = ''
+  merchant: string = ''
+  remark: string = ''
+}
+
 class PurchasePayload {
   itemName: string = ''
   amount: number = 0
@@ -134,6 +160,7 @@ struct Index {
   @State importNote: string = '支持微信、支付宝、文件、截图和粘贴文本导入。'
   @State selectedQuickType: string = '支出'
   @State selectedCategory: string = '餐饮'
+  @State parsedQuickBills: ParsedBillRow[] = []
 
   @State reportTitle: string = '消费体检报告'
   @State reportSummary: string = '本月还没有足够记录，先记几笔账试试。'
@@ -294,10 +321,11 @@ struct Index {
       const body = new TextPayload()
       body.text = this.quickText
       const raw = await this.api.post('/bills/parse-text', body)
-      const rows = this.parseBillRequests(JSON.parse(raw) as Object)
-      this.previewText = rows.length === 0 ? '暂未识别到账单，可以换一种说法。' : rows.join('；')
+      this.parsedQuickBills = this.parseParsedBillRequests(JSON.parse(raw) as Object)
+      this.previewText = this.parsedQuickBills.length === 0 ? '暂未识别到账单，可以换一种说法。' : `AI 已识别为 ${this.parsedQuickBills.length} 笔账单`
     } catch (err) {
       this.previewText = this.friendlyError(err)
+      this.parsedQuickBills = []
     }
   }
 
@@ -308,12 +336,26 @@ struct Index {
     }
     this.loading = true
     try {
-      const body = new TextPayload()
-      body.text = this.quickText
-      body.source = 'TEXT'
-      await this.api.post('/import/wechat', body)
+      if (this.parsedQuickBills.length > 0) {
+        for (let i = 0; i < this.parsedQuickBills.length; i++) {
+          const item = this.parsedQuickBills[i]
+          const body = new BillPayload()
+          body.amount = item.amountValue
+          body.type = 'EXPENSE'
+          body.categoryName = item.categoryName
+          body.merchant = item.merchant
+          body.remark = this.quickText
+          await this.api.post('/bills', body)
+        }
+      } else {
+        const body = new TextPayload()
+        body.text = this.quickText
+        body.source = 'TEXT'
+        await this.api.post('/import/wechat', body)
+      }
       this.toast('账单已保存。')
       this.previewText = '已保存，继续输入下一笔也可以。'
+      this.parsedQuickBills = []
       await this.loadDashboard()
       await this.loadBills()
       await this.loadReport()
@@ -323,6 +365,18 @@ struct Index {
     } finally {
       this.loading = false
     }
+  }
+
+  removeParsedQuickBill(id: number): void {
+    const result: ParsedBillRow[] = []
+    for (let i = 0; i < this.parsedQuickBills.length; i++) {
+      const row = this.parsedQuickBills[i]
+      if (row.id !== id) {
+        result.push(row)
+      }
+    }
+    this.parsedQuickBills = result
+    this.previewText = result.length === 0 ? '已清空识别结果，可继续补充一句话。' : `AI 已识别为 ${result.length} 笔账单`
   }
 
   async importDemo(source: string): Promise<void> {
@@ -849,8 +903,9 @@ struct Index {
           })
         Text(this.previewText)
           .fontSize(14)
-          .fontColor('#73809A')
+          .fontColor(this.parsedQuickBills.length > 0 ? '#376BFF' : '#73809A')
           .width('100%')
+        this.ParsedQuickBillsPanel()
       }
       .padding(18)
       .backgroundColor('#EAF7FF')
@@ -903,6 +958,68 @@ struct Index {
             this.saveQuickText()
           })
       }
+    }
+  }
+
+  @Builder
+  ParsedQuickBillsPanel() {
+    if (this.parsedQuickBills.length > 0) {
+      Column({ space: 10 }) {
+        Text(`AI 已识别为 ${this.parsedQuickBills.length} 笔账单`)
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#376BFF')
+          .width('100%')
+        ForEach(this.parsedQuickBills, (item: ParsedBillRow) => {
+          Row({ space: 12 }) {
+            Image(item.icon)
+              .width(44)
+              .height(44)
+            Column({ space: 4 }) {
+              Text(item.merchant)
+                .fontSize(17)
+                .fontWeight(FontWeight.Bold)
+                .fontColor('#101A33')
+              Text(item.categoryName)
+                .fontSize(13)
+                .fontColor('#8A96AC')
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+            Text(item.amount)
+              .fontSize(17)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#101A33')
+            Button('×')
+              .width(34)
+              .height(34)
+              .fontSize(18)
+              .fontColor('#8A96AC')
+              .backgroundColor('#F4F7FC')
+              .borderRadius(17)
+              .onClick(() => {
+                this.removeParsedQuickBill(item.id)
+              })
+          }
+          .padding({ left: 10, right: 10, top: 10, bottom: 10 })
+          .backgroundColor('rgba(255,255,255,0.86)')
+          .border({ width: 1, color: '#E3E9F4' })
+          .borderRadius(18)
+        })
+        Row() {
+          Text('+ 继续添加一笔')
+            .fontSize(15)
+            .fontColor('#6B7DA5')
+        }
+        .height(42)
+        .justifyContent(FlexAlign.Center)
+        .border({ width: 1, color: '#C8D8F5', style: BorderStyle.Dashed })
+        .borderRadius(18)
+        .onClick(() => {
+          this.quickText = `${this.quickText}，`
+        })
+      }
+      .width('100%')
     }
   }
 
@@ -2024,6 +2141,26 @@ struct Index {
     for (let i = 0; i < array.length; i++) {
       const row = array[i]
       result.push(`${this.asString(row['merchant'], '账单')} ${this.money(row['amount'])} · ${this.asString(row['categoryName'], '其他')}`)
+    }
+    return result
+  }
+
+  parseParsedBillRequests(value: Object): ParsedBillRow[] {
+    const array = value as Array<Record<string, Object>>
+    const result: ParsedBillRow[] = []
+    for (let i = 0; i < array.length; i++) {
+      const row = array[i]
+      const merchant = this.asString(row['merchant'], '账单')
+      const categoryName = this.asString(row['categoryName'], '其他')
+      const amount = this.asNumber(row['amount'])
+      result.push(new ParsedBillRow(
+        i + 1,
+        merchant,
+        amount,
+        this.money(amount),
+        categoryName,
+        this.iconFor(categoryName.length > 0 ? categoryName : merchant)
+      ))
     }
     return result
   }
