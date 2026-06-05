@@ -77,6 +77,8 @@ struct Index {
 
   @State booting: boolean = true
   @State activeTab: number = 0
+  @State billMode: string = 'IMPORT'
+  @State adviceMode: string = 'REPORT'
   @State isAuthed: boolean = false
   @State loading: boolean = false
   @State message: string = '欢迎回来'
@@ -300,6 +302,7 @@ struct Index {
   async importDemo(source: string): Promise<void> {
     this.quickText = source === 'ALIPAY' ? '支付宝账单 午餐 28 打车 36 咖啡 18' : '微信账单 奶茶 14 外卖 42 地铁 4'
     this.importNote = source === 'SCREENSHOT' ? '截图识别会提取交易文本后进入同一套账单分析流程。' : '已读取示例账单，可直接预览或保存。'
+    this.billMode = 'QUICK'
     await this.previewQuickText()
   }
 
@@ -653,36 +656,67 @@ struct Index {
   @Builder
   BillsPage() {
     PageShell() {
-      this.BackHeader('导入账单', '快速同步你的日常消费', false)
-      Row({ space: 14 }) {
-        this.ImportCard('微信账单', '导入文件 / 对账单\n历史流水', '#E9FFF2', '#25B86A', $r('app.media.mw_scooter'), () => {
-          this.importDemo('WECHAT')
-        })
-        this.ImportCard('支付宝账单', '导入文件 / 对账单\n历史流水', '#EDF5FF', '#376BFF', $r('app.media.mw_transit'), () => {
-          this.importDemo('ALIPAY')
-        })
+      if (this.billMode === 'QUICK') {
+        this.BackHeader('快速记一笔', '一句话也能完成记账', true)
+        this.QuickRecordCard()
+        this.RecentBills(true)
+      } else {
+        this.BackHeader('导入账单', '快速同步你的日常消费', false)
+        Row({ space: 14 }) {
+          this.ImportCard('微信账单', '导入文件 / 对账单\n历史流水', '#E9FFF2', '#25B86A', $r('app.media.mw_scooter'), () => {
+            this.importDemo('WECHAT')
+          })
+          this.ImportCard('支付宝账单', '导入文件 / 对账单\n历史流水', '#EDF5FF', '#376BFF', $r('app.media.mw_transit'), () => {
+            this.importDemo('ALIPAY')
+          })
+        }
+        Text('导入方式')
+          .fontSize(20)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#101A33')
+          .width('100%')
+        GlassCard() {
+          this.MenuRow($r('app.media.mw_trophy'), '文件导入', '支持 Excel、CSV 等账单文件', () => {
+            this.importDemo('FILE')
+          })
+          this.Separator()
+          this.MenuRow($r('app.media.mw_transit'), '截图识别', '智能识别截图中的交易记录', () => {
+            this.importDemo('SCREENSHOT')
+          })
+          this.Separator()
+          this.MenuRow($r('app.media.mw_bubble_tea'), '粘贴文本', '复制账单内容，自动识别导入', () => {
+            this.previewQuickText()
+          })
+        }
+        GlassCard() {
+          Row({ space: 14 }) {
+            Image($r('app.media.mw_ai_robot'))
+              .width(62)
+              .height(62)
+            Column({ space: 6 }) {
+              Text('操作提示  ✦')
+                .fontSize(18)
+                .fontWeight(FontWeight.Bold)
+                .fontColor('#101A33')
+              Text('导出账单，上传文件或截图，AI 会自动分析并分类入账。')
+                .fontSize(15)
+                .lineHeight(22)
+                .fontColor('#73809A')
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+          }
+        }
+        this.RecentBills(true)
+        Button('☁  开始导入')
+          .height(64)
+          .fontSize(22)
+          .borderRadius(28)
+          .backgroundColor('#376BFF')
+          .onClick(() => {
+            this.billMode = 'QUICK'
+          })
       }
-      Text('导入方式')
-        .fontSize(20)
-        .fontWeight(FontWeight.Bold)
-        .fontColor('#101A33')
-        .width('100%')
-      GlassCard() {
-        this.MenuRow($r('app.media.mw_trophy'), '文件导入', '支持 Excel、CSV 等账单文件', () => {
-          this.importDemo('FILE')
-        })
-        this.Separator()
-        this.MenuRow($r('app.media.mw_transit'), '截图识别', '智能识别截图中的交易记录', () => {
-          this.importDemo('SCREENSHOT')
-        })
-        this.Separator()
-        this.MenuRow($r('app.media.mw_bubble_tea'), '粘贴文本', '复制账单内容，自动识别导入', () => {
-          this.previewQuickText()
-        })
-      }
-
-      this.QuickRecordCard()
-      this.RecentBills(true)
     }
   }
 
@@ -783,14 +817,20 @@ struct Index {
   @Builder
   AdvicePage() {
     PageShell() {
-      this.BackHeader('消费体检报告', 'AI 为你总结这个月的花钱情况', false)
-      this.ReportSummaryCard()
-      Row({ space: 14 }) {
-        this.DonutCard()
-        this.ProblemCard()
+      if (this.adviceMode === 'PURCHASE') {
+        this.BackHeader('这笔钱该花吗？', '买之前，先让 AI 帮你判断一下', false)
+        this.PurchaseDecisionCard()
+      } else {
+        this.BackHeader('消费体检报告', 'AI 为你总结这个月的花钱情况', false)
+        this.ReportSummaryCard()
+        Row({ space: 14 }) {
+          this.DonutCard()
+          this.ProblemCard()
+        }
+        this.AiReportList()
+        this.BestWorstCards()
+        this.PurchaseEntryCard()
       }
-      this.AiReportList()
-      this.PurchaseDecisionCard()
     }
   }
 
@@ -919,6 +959,120 @@ struct Index {
         }
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)
+      }
+    }
+  }
+
+  @Builder
+  BestWorstCards() {
+    Row({ space: 14 }) {
+      Column({ space: 12 }) {
+        Text('👍  最值得花的一笔')
+          .fontSize(17)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#18B981')
+          .width('100%')
+        Row({ space: 12 }) {
+          Image($r('app.media.mw_sneakers'))
+            .width(66)
+            .height(66)
+          Column({ space: 5 }) {
+            Text('运动鞋')
+              .fontSize(17)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#101A33')
+            Text('购物')
+              .fontSize(13)
+              .fontColor('#73809A')
+            Text('投资自己，长期受益')
+              .fontSize(12)
+              .fontColor('#18B981')
+              .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+              .backgroundColor('#EAFBF3')
+              .borderRadius(14)
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+          Text('¥298.00')
+            .fontSize(17)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#101A33')
+        }
+      }
+      .layoutWeight(1)
+      .padding(16)
+      .backgroundColor('#F4FFFA')
+      .border({ width: 1, color: '#BDEDD8' })
+      .borderRadius(24)
+
+      Column({ space: 12 }) {
+        Text('👎  最不建议花的一笔')
+          .fontSize(17)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#F97316')
+          .width('100%')
+        Row({ space: 12 }) {
+          Image($r('app.media.mw_takeout'))
+            .width(66)
+            .height(66)
+          Column({ space: 5 }) {
+            Text('奶茶')
+              .fontSize(17)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#101A33')
+            Text('餐饮')
+              .fontSize(13)
+              .fontColor('#73809A')
+            Text('冲动消费，频次过高')
+              .fontSize(12)
+              .fontColor('#F97316')
+              .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+              .backgroundColor('#FFF3E8')
+              .borderRadius(14)
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+          Text('¥28.00')
+            .fontSize(17)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#101A33')
+        }
+      }
+      .layoutWeight(1)
+      .padding(16)
+      .backgroundColor('#FFF9F4')
+      .border({ width: 1, color: '#FFD7B5' })
+      .borderRadius(24)
+    }
+    .width('100%')
+  }
+
+  @Builder
+  PurchaseEntryCard() {
+    GlassCard() {
+      Row({ space: 16 }) {
+        Image($r('app.media.mw_earbuds'))
+          .width(76)
+          .height(76)
+        Column({ space: 8 }) {
+          Text('这笔钱该花吗？')
+            .fontSize(22)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#101A33')
+          Text('买之前，先让 AI 帮你判断一下')
+            .fontSize(15)
+            .fontColor('#73809A')
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+        Button('去判断')
+          .height(42)
+          .fontSize(15)
+          .borderRadius(20)
+          .backgroundColor('#376BFF')
+          .onClick(() => {
+            this.adviceMode = 'PURCHASE'
+          })
       }
     }
   }
@@ -1178,7 +1332,13 @@ struct Index {
         .fontSize(42)
         .fontColor('#101A33')
         .onClick(() => {
-          this.activeTab = 0
+          if (this.activeTab === 1 && this.billMode === 'QUICK') {
+            this.billMode = 'IMPORT'
+          } else if (this.activeTab === 2 && this.adviceMode === 'PURCHASE') {
+            this.adviceMode = 'REPORT'
+          } else {
+            this.activeTab = 0
+          }
         })
       Column({ space: 3 }) {
         Text(`${title}✦`)
