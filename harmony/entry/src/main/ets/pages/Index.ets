@@ -59,6 +59,22 @@ class RiskRow {
   }
 }
 
+class CategoryShareRow {
+  name: string = ''
+  amount: string = ''
+  percent: string = ''
+  color: string = '#4F8DFF'
+  icon: Resource = $r('app.media.mw_bubble_tea')
+
+  constructor(name: string, amount: string, percent: string, color: string, icon: Resource) {
+    this.name = name
+    this.amount = amount
+    this.percent = percent
+    this.color = color
+    this.icon = icon
+  }
+}
+
 class WishlistRow {
   id: number = 0
   itemName: string = ''
@@ -155,6 +171,7 @@ struct Index {
   @State savingProgress: string = '¥0.00'
   @State risks: RiskRow[] = []
   @State bills: BillRow[] = []
+  @State categoryShares: CategoryShareRow[] = []
 
   @State quickText: string = '今天吃饭 28，奶茶 14，地铁 4'
   @State previewText: string = '输入一句话后，可先预览识别结果。'
@@ -307,7 +324,9 @@ struct Index {
   async loadBills(): Promise<void> {
     try {
       const raw = await this.api.get('/bills')
-      this.bills = this.parseBills(JSON.parse(raw) as Object)
+      const parsed = JSON.parse(raw) as Object
+      this.bills = this.parseBills(parsed)
+      this.categoryShares = this.parseCategoryShares(parsed)
     } catch (err) {
       this.message = this.friendlyError(err)
     }
@@ -1102,8 +1121,9 @@ struct Index {
         .fontColor('#101A33')
         .width('100%')
       Stack() {
-        Circle().width(116).height(116).fill('#EFF4FB')
-        Circle().width(76).height(76).fill('#FFFFFF')
+        Circle().width(122).height(122).fill(this.categoryShares.length > 0 ? this.categoryShares[0].color : '#4F8DFF')
+        Circle().width(98).height(98).fill(this.categoryShares.length > 1 ? this.categoryShares[1].color : '#43D68A')
+        Circle().width(74).height(74).fill('#FFFFFF')
         Column({ space: 2 }) {
           Text('总支出')
             .fontSize(12)
@@ -1115,9 +1135,15 @@ struct Index {
         }
       }
       .height(132)
-      this.Legend('餐饮', '42.4%', '#4F8DFF')
-      this.Legend('交通', '20.8%', '#43D68A')
-      this.Legend('购物', '15.6%', '#FFD166')
+      if (this.categoryShares.length === 0) {
+        this.Legend('餐饮', '记几笔后显示', '#4F8DFF')
+        this.Legend('交通', '记几笔后显示', '#43D68A')
+        this.Legend('购物', '记几笔后显示', '#FFD166')
+      } else {
+        ForEach(this.categoryShares.slice(0, 4), (item: CategoryShareRow) => {
+          this.CategoryShareLegend(item)
+        })
+      }
     }
   }
 
@@ -1129,15 +1155,15 @@ struct Index {
         .fontWeight(FontWeight.Bold)
         .fontColor('#F97316')
         .width('100%')
-      Image($r('app.media.mw_bubble_tea'))
+      Image(this.topCategoryIcon())
         .width(82)
         .height(82)
-      Text('外卖和奶茶支出偏高')
+      Text(this.topCategoryProblem())
         .fontSize(19)
         .fontWeight(FontWeight.Bold)
         .fontColor('#101A33')
         .textAlign(TextAlign.Center)
-      Text('建议重点关注')
+      Text(this.topCategoryHint())
         .fontSize(14)
         .fontColor('#F97316')
         .padding({ left: 14, right: 14, top: 6, bottom: 6 })
@@ -2024,6 +2050,43 @@ struct Index {
   }
 
   @Builder
+  CategoryShareLegend(item: CategoryShareRow) {
+    Row({ space: 10 }) {
+      Image(item.icon)
+        .width(30)
+        .height(30)
+      Column({ space: 4 }) {
+        Row() {
+          Text(item.name)
+            .fontSize(14)
+            .fontColor('#101A33')
+          Blank()
+          Text(item.amount)
+            .fontSize(13)
+            .fontColor('#101A33')
+        }
+        .width('100%')
+        Row() {
+          Row()
+            .width(item.percent)
+            .height(6)
+            .backgroundColor(item.color)
+            .borderRadius(3)
+        }
+        .height(6)
+        .width('100%')
+        .backgroundColor('#EEF2F8')
+        .borderRadius(3)
+      }
+      .layoutWeight(1)
+      Text(item.percent)
+        .fontSize(13)
+        .fontColor('#73809A')
+    }
+    .width('100%')
+  }
+
+  @Builder
   RecentBills(canDelete: boolean) {
     GlassCard() {
       Row() {
@@ -2230,6 +2293,38 @@ struct Index {
     return result
   }
 
+  parseCategoryShares(value: Object): CategoryShareRow[] {
+    const array = value as Array<Record<string, Object>>
+    const totals = new Map<string, number>()
+    let total = 0
+    for (let i = 0; i < array.length; i++) {
+      const row = array[i]
+      if (this.asString(row['type'], 'EXPENSE') !== 'EXPENSE') {
+        continue
+      }
+      const name = this.asString(row['categoryName'], this.asString(row['merchant'], '其他'))
+      const amount = this.asNumber(row['amount'])
+      total += amount
+      totals.set(name, (totals.get(name) ?? 0) + amount)
+    }
+    const result: CategoryShareRow[] = []
+    const colors: string[] = ['#4F8DFF', '#43D68A', '#FFD166', '#9B7CF6', '#AEB8CA']
+    const entries: Array<Array<Object>> = []
+    totals.forEach((amount: number, name: string) => {
+      entries.push([name, amount])
+    })
+    entries.sort((left: Array<Object>, right: Array<Object>) => {
+      return (right[1] as number) - (left[1] as number)
+    })
+    for (let i = 0; i < entries.length && i < 5; i++) {
+      const name = entries[i][0] as string
+      const amount = entries[i][1] as number
+      const percent = total <= 0 ? 0 : Math.max(4, Math.round(amount / total * 100))
+      result.push(new CategoryShareRow(name, this.money(amount), `${percent}%`, colors[i], this.iconFor(name)))
+    }
+    return result
+  }
+
   parseBillRequests(value: Object): string[] {
     const array = value as Array<Record<string, Object>>
     const result: string[] = []
@@ -2305,6 +2400,28 @@ struct Index {
     if (value === 'DELAY') return '建议延后'
     if (value === 'SPEND_LESS') return '建议谨慎'
     return '可以考虑'
+  }
+
+  topCategoryProblem(): string {
+    if (this.categoryShares.length === 0) {
+      return '还没有明显高风险分类'
+    }
+    const top = this.categoryShares[0]
+    return `${top.name}支出偏高`
+  }
+
+  topCategoryHint(): string {
+    if (this.categoryShares.length === 0) {
+      return '先记几笔再分析'
+    }
+    return `${this.categoryShares[0].percent} · 建议重点关注`
+  }
+
+  topCategoryIcon(): Resource {
+    if (this.categoryShares.length === 0) {
+      return $r('app.media.mw_ai_robot')
+    }
+    return this.categoryShares[0].icon
   }
 
   iconFor(value: string): Resource {
