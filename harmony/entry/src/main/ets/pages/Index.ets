@@ -146,6 +146,7 @@ struct Index {
   @State goalName: string = '旅行基金'
   @State lifeStage: string = '刚工作'
   @State controlLevel: string = '正常控制'
+  @State profileStep: number = 1
 
   @State monthlyExpense: string = '¥0.00'
   @State freeBudgetLeft: string = '¥0.00'
@@ -1483,101 +1484,15 @@ struct Index {
   MinePage() {
     PageShell() {
       this.BackHeader('财务画像', '先了解你，AI 才能更懂你', false)
-      Row() {
-        Column() {
-          Row()
-            .width('34%')
-            .height(8)
-            .backgroundColor('#376BFF')
-            .borderRadius(4)
-        }
-        .layoutWeight(1)
-        .height(8)
-        .backgroundColor('#E8EDF9')
-        .borderRadius(4)
-        Text('1/3')
-          .fontSize(22)
-          .fontColor('#73809A')
-          .margin({ left: 16 })
+      this.ProfileStepProgress()
+      if (this.profileStep === 1) {
+        this.ProfileFinanceStep()
+      } else if (this.profileStep === 2) {
+        this.ProfileLifestyleStep()
+      } else {
+        this.ProfileReviewStep()
       }
-      .width('100%')
-      this.ProfileTile('月收入', '税后收入（可自由支配部分）', this.monthlyIncome, $r('app.media.mw_trophy'), (value: string) => {
-        this.monthlyIncome = value
-      })
-      this.ProfileTile('固定支出', '房租、交通、保险等必要支出', this.fixedExpense, $r('app.media.mw_scooter'), (value: string) => {
-        this.fixedExpense = value
-      })
-      this.ProfileTile('存钱目标', '每月希望存下多少钱', this.savingTarget, $r('app.media.mw_trophy'), (value: string) => {
-        this.savingTarget = value
-      })
-      this.ProfileTile('负债情况', '信用卡、花呗、借款等', this.debtAmount, $r('app.media.mw_transit'), (value: string) => {
-        this.debtAmount = value
-      })
-      GlassCard() {
-        Row() {
-          this.SoftIcon('●', '#EEF4FF', '#376BFF')
-          Column({ space: 4 }) {
-            Text('生活阶段')
-              .fontSize(22)
-              .fontWeight(FontWeight.Bold)
-              .fontColor('#101A33')
-            Text('你的当前生活状态')
-              .fontSize(15)
-              .fontColor('#73809A')
-          }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
-          this.Segmented(['学生', '刚工作', '自由职业'], this.lifeStage, (value: string) => {
-            this.lifeStage = value
-          })
-        }
-      }
-      GlassCard() {
-        Row() {
-          this.SoftIcon('◆', '#FFF2E7', '#F8A13D')
-          Column({ space: 4 }) {
-            Text('消费控制强度')
-              .fontSize(22)
-              .fontWeight(FontWeight.Bold)
-              .fontColor('#101A33')
-            Text('你希望如何管理消费')
-              .fontSize(15)
-              .fontColor('#73809A')
-          }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
-        }
-        this.Segmented(['严格省钱', '正常控制', '只想了解情况'], this.controlLevel, (value: string) => {
-          this.controlLevel = value
-        })
-      }
-      GlassCard() {
-        Row({ space: 14 }) {
-          Image($r('app.media.mw_ai_robot'))
-            .width(86)
-            .height(86)
-          Column({ space: 8 }) {
-            Text('✦ AI 会根据这些信息')
-              .fontSize(19)
-              .fontWeight(FontWeight.Bold)
-              .fontColor('#376BFF')
-            Text('判断哪些钱该花、哪些钱不该花，并为你提供更精准的消费建议。')
-              .fontSize(17)
-              .lineHeight(26)
-              .fontColor('#101A33')
-          }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
-        }
-      }
-      Button(this.loading ? '保存中' : '下一步')
-        .height(64)
-        .fontSize(22)
-        .borderRadius(28)
-        .backgroundColor('#376BFF')
-        .onClick(() => {
-          this.saveProfile()
-        })
+      this.ProfileStepActions()
       Button('退出登录')
         .height(48)
         .fontColor('#EF4444')
@@ -1587,6 +1502,186 @@ struct Index {
           this.logout()
         })
     }
+  }
+
+  @Builder
+  ProfileStepProgress() {
+    Row() {
+      Column() {
+        Row()
+          .width(this.profileStep === 1 ? '34%' : this.profileStep === 2 ? '67%' : '100%')
+          .height(8)
+          .backgroundColor('#376BFF')
+          .borderRadius(4)
+      }
+      .layoutWeight(1)
+      .height(8)
+      .backgroundColor('#E8EDF9')
+      .borderRadius(4)
+      Text(`${this.profileStep}/3`)
+        .fontSize(22)
+        .fontColor('#73809A')
+        .margin({ left: 16 })
+    }
+    .width('100%')
+  }
+
+  @Builder
+  ProfileFinanceStep() {
+    this.ProfileTile('月收入', '税后收入（可自由支配部分）', this.monthlyIncome, $r('app.media.mw_trophy'), (value: string) => {
+      this.monthlyIncome = value
+    })
+    this.ProfileTile('固定支出', '房租、交通、保险等必要支出', this.fixedExpense, $r('app.media.mw_scooter'), (value: string) => {
+      this.fixedExpense = value
+    })
+    this.ProfileTile('存钱目标', '每月希望存下多少钱', this.savingTarget, $r('app.media.mw_trophy'), (value: string) => {
+      this.savingTarget = value
+    })
+    this.ProfileTile('负债情况', '信用卡、花呗、借款等', this.debtAmount, $r('app.media.mw_transit'), (value: string) => {
+      this.debtAmount = value
+    })
+  }
+
+  @Builder
+  ProfileLifestyleStep() {
+    GlassCard() {
+      Row() {
+        this.SoftIcon('●', '#EEF4FF', '#376BFF')
+        Column({ space: 4 }) {
+          Text('生活阶段')
+            .fontSize(22)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#101A33')
+          Text('你的当前生活状态')
+            .fontSize(15)
+            .fontColor('#73809A')
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+      }
+      this.Segmented(['学生', '刚工作', '自由职业'], this.lifeStage, (value: string) => {
+        this.lifeStage = value
+      })
+    }
+    GlassCard() {
+      Row() {
+        this.SoftIcon('◆', '#FFF2E7', '#F8A13D')
+        Column({ space: 4 }) {
+          Text('消费控制强度')
+            .fontSize(22)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#101A33')
+          Text('你希望如何管理消费')
+            .fontSize(15)
+            .fontColor('#73809A')
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+      }
+      this.Segmented(['严格省钱', '正常控制', '只想了解情况'], this.controlLevel, (value: string) => {
+        this.controlLevel = value
+      })
+    }
+    GlassCard() {
+      Row({ space: 14 }) {
+        Image($r('app.media.mw_ai_robot'))
+          .width(76)
+          .height(76)
+        Column({ space: 8 }) {
+          Text('✦ AI 会根据这些信息')
+            .fontSize(19)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#376BFF')
+          Text('判断哪些钱该花、哪些钱不该花，并为你提供更精准的消费建议。')
+            .fontSize(17)
+            .lineHeight(26)
+            .fontColor('#101A33')
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+      }
+    }
+  }
+
+  @Builder
+  ProfileReviewStep() {
+    GlassCard() {
+      Row({ space: 14 }) {
+        Image($r('app.media.mw_ai_robot'))
+          .width(86)
+          .height(86)
+        Column({ space: 8 }) {
+          Text('画像已准备好')
+            .fontSize(22)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#101A33')
+          Text('保存后，首页预算、消费报告和购买决策都会按你的画像刷新。')
+            .fontSize(16)
+            .lineHeight(24)
+            .fontColor('#73809A')
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+      }
+    }
+    GlassCard() {
+      this.ProfileSummaryRow('月收入', this.moneyText(this.monthlyIncome))
+      this.Separator()
+      this.ProfileSummaryRow('固定支出', this.moneyText(this.fixedExpense))
+      this.Separator()
+      this.ProfileSummaryRow('存钱目标', this.moneyText(this.savingTarget))
+      this.Separator()
+      this.ProfileSummaryRow('消费控制', this.controlLevel)
+    }
+  }
+
+  @Builder
+  ProfileSummaryRow(title: string, value: string) {
+    Row() {
+      Text(title)
+        .fontSize(16)
+        .fontColor('#73809A')
+      Blank()
+      Text(value)
+        .fontSize(18)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#101A33')
+    }
+    .height(42)
+    .width('100%')
+  }
+
+  @Builder
+  ProfileStepActions() {
+    Row({ space: 12 }) {
+      if (this.profileStep > 1) {
+        Button('上一步')
+          .layoutWeight(1)
+          .height(56)
+          .fontSize(18)
+          .fontColor('#376BFF')
+          .backgroundColor('#EEF4FF')
+          .borderRadius(24)
+          .onClick(() => {
+            this.profileStep = Math.max(1, this.profileStep - 1)
+          })
+      }
+      Button(this.profileStep < 3 ? '下一步' : this.loading ? '保存中' : '保存画像')
+        .layoutWeight(1)
+        .height(56)
+        .fontSize(20)
+        .fontColor('#FFFFFF')
+        .backgroundColor('#376BFF')
+        .borderRadius(24)
+        .onClick(() => {
+          if (this.profileStep < 3) {
+            this.profileStep = Math.min(3, this.profileStep + 1)
+          } else {
+            this.saveProfile()
+          }
+        })
+    }
+    .width('100%')
   }
 
   @Builder
