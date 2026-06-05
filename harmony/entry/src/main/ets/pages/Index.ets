@@ -11,14 +11,16 @@ class BillRow {
   amount: string = ''
   tag: string = ''
   tone: string = '#18B981'
+  icon: Resource = $r('app.media.mw_bubble_tea')
 
-  constructor(id: number, title: string, time: string, amount: string, tag: string, tone: string) {
+  constructor(id: number, title: string, time: string, amount: string, tag: string, tone: string, icon: Resource) {
     this.id = id
     this.title = title
     this.time = time
     this.amount = amount
     this.tag = tag
     this.tone = tone
+    this.icon = icon
   }
 }
 
@@ -27,12 +29,14 @@ class RiskRow {
   amount: string = ''
   hint: string = ''
   color: string = '#10B981'
+  icon: Resource = $r('app.media.mw_bubble_tea')
 
-  constructor(name: string, amount: string, hint: string, color: string) {
+  constructor(name: string, amount: string, hint: string, color: string, icon: Resource) {
     this.name = name
     this.amount = amount
     this.hint = hint
     this.color = color
+    this.icon = icon
   }
 }
 
@@ -87,6 +91,8 @@ struct Index {
   @State savingTarget: string = '1000'
   @State debtAmount: string = '0'
   @State goalName: string = '旅行基金'
+  @State lifeStage: string = '刚工作'
+  @State controlLevel: string = '正常控制'
 
   @State monthlyExpense: string = '¥0.00'
   @State freeBudgetLeft: string = '¥0.00'
@@ -98,6 +104,9 @@ struct Index {
 
   @State quickText: string = '今天吃饭 28，奶茶 14，地铁 4'
   @State previewText: string = '输入一句话后，可先预览识别结果。'
+  @State importNote: string = '支持微信、支付宝、文件、截图和粘贴文本导入。'
+  @State selectedQuickType: string = '支出'
+  @State selectedCategory: string = '餐饮'
 
   @State reportTitle: string = '消费体检报告'
   @State reportSummary: string = '本月还没有足够记录，先记几笔账试试。'
@@ -210,6 +219,8 @@ struct Index {
       body.savingTarget = this.num(this.savingTarget)
       body.debtAmount = this.num(this.debtAmount)
       body.goalName = this.goalName
+      body.lifeStage = this.lifeStage === '学生' ? 'STUDENT' : this.lifeStage === '自由职业' ? 'FREELANCER' : 'NEW_WORKER'
+      body.controlLevel = this.controlLevel === '严格省钱' ? 'STRICT' : this.controlLevel === '只想了解情况' ? 'LOOSE' : 'NORMAL'
       await this.api.put('/profile', body)
       this.toast('财务画像已保存。')
       await this.loadDashboard()
@@ -286,6 +297,12 @@ struct Index {
     }
   }
 
+  async importDemo(source: string): Promise<void> {
+    this.quickText = source === 'ALIPAY' ? '支付宝账单 午餐 28 打车 36 咖啡 18' : '微信账单 奶茶 14 外卖 42 地铁 4'
+    this.importNote = source === 'SCREENSHOT' ? '截图识别会提取交易文本后进入同一套账单分析流程。' : '已读取示例账单，可直接预览或保存。'
+    await this.previewQuickText()
+  }
+
   async deleteBill(id: number): Promise<void> {
     try {
       await this.api.delete(`/bills/${id}`)
@@ -321,6 +338,7 @@ struct Index {
       const body = new PurchasePayload()
       body.itemName = this.itemName.trim()
       body.amount = this.num(this.itemAmount)
+      body.categoryName = '数码配件'
       const raw = await this.api.post(addToWishlist ? '/wishlist' : '/ai/purchase-decision', body)
       const parsed = JSON.parse(raw) as Record<string, Object>
       this.decision = this.decisionText(this.asString(parsed['decision'], 'DELAY'))
@@ -378,7 +396,7 @@ struct Index {
         }
         .width('100%')
         .height('100%')
-        .backgroundColor('#F7F9FF')
+        .backgroundColor('#F8FAFF')
         this.BottomNav()
       }
     }
@@ -388,86 +406,95 @@ struct Index {
 
   @Builder
   SplashPage() {
-    Column({ space: 14 }) {
-      Text(APP_NAME)
-        .fontSize(42)
+    Column({ space: 16 }) {
+      Text(`${APP_NAME}✦`)
+        .fontSize(44)
         .fontWeight(FontWeight.Bold)
-        .fontColor('#111827')
+        .fontColor('#101A33')
+      Image($r('app.media.mw_ai_robot'))
+        .width(112)
+        .height(112)
       Text('正在整理你的消费建议')
         .fontSize(16)
-        .fontColor('#667085')
+        .fontColor('#73809A')
     }
     .justifyContent(FlexAlign.Center)
     .width('100%')
     .height('100%')
-    .backgroundColor('#F7F9FF')
+    .backgroundColor('#F8FAFF')
   }
 
   @Builder
   AuthPage() {
     Scroll() {
       Column({ space: 18 }) {
-        Column({ space: 10 }) {
-          Text(APP_NAME)
-            .fontSize(42)
+        Row() {
+          Column({ space: 8 }) {
+            Text(`${APP_NAME}✦`)
+              .fontSize(40)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#101A33')
+            Text('AI 消费决策助手')
+              .fontSize(18)
+              .fontColor('#71809B')
+          }
+          .alignItems(HorizontalAlign.Start)
+          Blank()
+          this.SoftIcon('🔔', '#EEF4FF', '#376BFF')
+        }
+        .width('100%')
+        .margin({ top: 40 })
+
+        GlassCard() {
+          Row({ space: 18 }) {
+            Image($r('app.media.mw_ai_robot'))
+              .width(86)
+              .height(86)
+            Column({ space: 8 }) {
+              Text('先了解你，AI 才能更懂你')
+                .fontSize(22)
+                .fontWeight(FontWeight.Bold)
+                .fontColor('#101A33')
+              Text('登录后同步你的预算、账单、报告和冷静清单。')
+                .fontSize(15)
+                .fontColor('#73809A')
+                .lineHeight(22)
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+          }
+        }
+
+        GlassCard() {
+          Text('登录 / 注册')
+            .fontSize(20)
             .fontWeight(FontWeight.Bold)
-            .fontColor('#111827')
+            .fontColor('#101A33')
             .width('100%')
-          Text('AI 消费决策记账助手')
-            .fontSize(18)
-            .fontColor('#667085')
-            .width('100%')
-        }
-        .alignItems(HorizontalAlign.Start)
-        .width('100%')
-        .margin({ top: 60, bottom: 8 })
-
-        Column({ space: 12 }) {
-          this.Metric('本月可花', '清楚', '#3478F6')
-          this.Metric('买前判断', '冷静', '#16B88F')
-        }
-        .padding(20)
-        .width('100%')
-        .backgroundColor('#EAFBFF')
-        .borderRadius(30)
-        .border({ width: 1, color: '#BDEFFF' })
-
-        AppCard({ title: '登录 / 注册' }) {
-          TextInput({ text: this.username, placeholder: '用户名' })
-            .onChange((value: string) => {
-              this.username = value
-            })
-            .height(48)
-            .backgroundColor('#F8FAFF')
-            .borderRadius(14)
-          TextInput({ text: this.password, placeholder: '密码' })
-            .type(InputType.Password)
-            .onChange((value: string) => {
-              this.password = value
-            })
-            .height(48)
-            .backgroundColor('#F8FAFF')
-            .borderRadius(14)
-          TextInput({ text: this.nickname, placeholder: '昵称（注册时使用）' })
-            .onChange((value: string) => {
-              this.nickname = value
-            })
-            .height(48)
-            .backgroundColor('#F8FAFF')
-            .borderRadius(14)
+          this.Field('用户名', this.username, (value: string) => {
+            this.username = value
+          }, false)
+          this.Field('密码', this.password, (value: string) => {
+            this.password = value
+          }, true)
+          this.Field('昵称（注册时使用）', this.nickname, (value: string) => {
+            this.nickname = value
+          }, false)
           Row({ space: 12 }) {
             Button(this.loading ? '登录中' : '登录')
               .layoutWeight(1)
-              .height(48)
-              .borderRadius(16)
+              .height(52)
+              .borderRadius(24)
+              .backgroundColor('#376BFF')
               .onClick(() => {
                 this.login(false)
               })
             Button(this.loading ? '请稍候' : '注册并登录')
               .layoutWeight(1)
-              .height(48)
-              .borderRadius(16)
-              .backgroundColor('#111827')
+              .height(52)
+              .fontColor('#376BFF')
+              .borderRadius(24)
+              .backgroundColor('#EEF4FF')
               .onClick(() => {
                 this.login(true)
               })
@@ -475,213 +502,650 @@ struct Index {
         }
         this.Info(this.message)
       }
-      .padding(20)
+      .padding({ left: 22, right: 22, bottom: 38 })
       .width('100%')
     }
-    .backgroundColor('#F7F9FF')
+    .backgroundColor('#F8FAFF')
   }
 
   @Builder
   HomePage() {
     PageShell() {
-      this.Header(APP_NAME, `${this.userNickname}，今天也要理性消费`)
+      this.TopBrand(APP_NAME, 'AI 消费决策助手')
       Row() {
-        Text('今日消费概览')
-          .fontSize(17)
-          .fontColor('#172033')
+        Text('👋  早上好，今天也要理性消费哦')
+          .fontSize(18)
+          .fontColor('#18233D')
           .fontWeight(FontWeight.Medium)
         Blank()
-        Button(this.loading ? '刷新中' : '刷新')
-          .height(36)
-          .borderRadius(18)
+        Text('›')
+          .fontSize(32)
+          .fontColor('#73809A')
+      }
+      .width('100%')
+
+      this.BudgetHero()
+      this.AiSuggestionCard()
+      this.RiskSection()
+      this.RecentBills(false)
+    }
+  }
+
+  @Builder
+  BudgetHero() {
+    Column({ space: 16 }) {
+      Row() {
+        Text('本月可自由支配  ⓘ')
+          .fontSize(18)
+          .fontColor('#6D7892')
+        Blank()
+        Button('预算管理  ›')
+          .height(38)
+          .fontSize(14)
+          .fontColor('#101A33')
+          .backgroundColor('rgba(255,255,255,0.72)')
+          .borderRadius(20)
           .onClick(() => {
-            this.refreshAll()
+            this.activeTab = 3
           })
       }
       .width('100%')
-      Column({ space: 14 }) {
-        Text('本月可自由支配')
-          .fontSize(16)
-          .fontColor('#667085')
-          .width('100%')
-        Text(this.freeBudgetLeft)
-          .fontSize(44)
+      Text(this.freeBudgetLeft)
+        .fontSize(48)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#101A33')
+        .width('100%')
+      Row() {
+        this.Metric('本月已支出', this.monthlyExpense, '#101A33')
+        Divider().vertical(true).height(56).color('#DAE3F1')
+        this.Metric('本月剩余预算', this.freeBudgetLeft, '#28C59B')
+      }
+      .padding({ top: 12, bottom: 8 })
+      .width('100%')
+      Row() {
+        this.SoftIcon('▣', '#EEF4FF', '#376BFF')
+        Text('建议今日不超过')
+          .fontSize(17)
+          .fontColor('#101A33')
+          .margin({ left: 10 })
+        Blank()
+        Text(this.dailySuggestion)
+          .fontSize(22)
           .fontWeight(FontWeight.Bold)
-          .fontColor('#121A2B')
-          .width('100%')
-        Row() {
-          this.Metric('本月已支出', this.monthlyExpense, '#172033')
-          this.Metric('今日建议不超过', this.dailySuggestion, '#3478F6')
+          .fontColor('#376BFF')
+        Text('›')
+          .fontSize(26)
+          .fontColor('#73809A')
+          .margin({ left: 8 })
+      }
+      .padding(14)
+      .width('100%')
+      .backgroundColor('rgba(255,255,255,0.76)')
+      .borderRadius(26)
+    }
+    .padding(22)
+    .width('100%')
+    .backgroundColor('#E9FBFF')
+    .border({ width: 1, color: '#BCEBFF' })
+    .borderRadius(30)
+  }
+
+  @Builder
+  AiSuggestionCard() {
+    Row({ space: 16 }) {
+      Image($r('app.media.mw_ai_robot'))
+        .width(82)
+        .height(82)
+      Column({ space: 8 }) {
+        Text('✦ AI 今日建议')
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#376BFF')
+        Text(this.todayAdvice)
+          .fontSize(21)
+          .fontWeight(FontWeight.Medium)
+          .lineHeight(31)
+          .fontColor('#101A33')
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      Text('›')
+        .fontSize(32)
+        .fontColor('#376BFF')
+    }
+    .padding(20)
+    .width('100%')
+    .backgroundColor('rgba(255,255,255,0.92)')
+    .border({ width: 1, color: '#DDE7FF' })
+    .borderRadius(28)
+  }
+
+  @Builder
+  RiskSection() {
+    GlassCard() {
+      Row() {
+        Text('高风险支出 ⓘ')
+          .fontSize(20)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#101A33')
+        Blank()
+        Text(`本月累计 ${this.monthlyExpense}`)
+          .fontSize(15)
+          .fontColor('#F97316')
+      }
+      .width('100%')
+      if (this.risks.length === 0) {
+        Row({ space: 14 }) {
+          this.RiskChip('奶茶', '¥0', '保存账单后显示', '#28C59B', $r('app.media.mw_bubble_tea'))
+          this.RiskChip('外卖', '¥0', '保存账单后显示', '#28C59B', $r('app.media.mw_scooter'))
+          this.RiskChip('交通', '¥0', '保存账单后显示', '#28C59B', $r('app.media.mw_transit'))
         }
-        Row() {
-          this.Metric('存钱目标', this.moneyText(this.savingTarget), '#172033')
-          this.Metric('当前进度', this.savingProgress, '#16B88F')
+      } else {
+        Row({ space: 14 }) {
+          ForEach(this.risks.slice(0, 3), (item: RiskRow) => {
+            this.RiskChip(item.name, item.amount, item.hint, item.color, item.icon)
+          })
         }
       }
-      .padding(20)
-      .width('100%')
-      .backgroundColor('#EAFBFF')
-      .borderRadius(30)
-      .border({ width: 1, color: '#BDEFFF' })
-      this.AiCard('AI 今日建议', this.todayAdvice)
-      this.RiskCard()
-      this.RecentBills(false)
     }
   }
 
   @Builder
   BillsPage() {
     PageShell() {
-      this.Header('账单', '一句话记账，自动分类并给出消费判断')
-      AppCard({ title: '快速记一笔' }) {
+      this.BackHeader('导入账单', '快速同步你的日常消费', false)
+      Row({ space: 14 }) {
+        this.ImportCard('微信账单', '导入文件 / 对账单\n历史流水', '#E9FFF2', '#25B86A', $r('app.media.mw_scooter'), () => {
+          this.importDemo('WECHAT')
+        })
+        this.ImportCard('支付宝账单', '导入文件 / 对账单\n历史流水', '#EDF5FF', '#376BFF', $r('app.media.mw_transit'), () => {
+          this.importDemo('ALIPAY')
+        })
+      }
+      Text('导入方式')
+        .fontSize(20)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#101A33')
+        .width('100%')
+      GlassCard() {
+        this.MenuRow($r('app.media.mw_trophy'), '文件导入', '支持 Excel、CSV 等账单文件', () => {
+          this.importDemo('FILE')
+        })
+        this.Separator()
+        this.MenuRow($r('app.media.mw_transit'), '截图识别', '智能识别截图中的交易记录', () => {
+          this.importDemo('SCREENSHOT')
+        })
+        this.Separator()
+        this.MenuRow($r('app.media.mw_bubble_tea'), '粘贴文本', '复制账单内容，自动识别导入', () => {
+          this.previewQuickText()
+        })
+      }
+
+      this.QuickRecordCard()
+      this.RecentBills(true)
+    }
+  }
+
+  @Builder
+  QuickRecordCard() {
+    GlassCard() {
+      Row() {
+        Column({ space: 4 }) {
+          Text('快速记一笔')
+            .fontSize(22)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#101A33')
+          Text('一句话也能完成记账')
+            .fontSize(15)
+            .fontColor('#73809A')
+        }
+        .alignItems(HorizontalAlign.Start)
+        Blank()
+        Text('记账历史')
+          .fontSize(14)
+          .fontColor('#101A33')
+      }
+      .width('100%')
+      Column({ space: 12 }) {
+        Text('✦ AI 智能识别')
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#376BFF')
+          .width('100%')
         TextArea({ text: this.quickText, placeholder: '今天吃饭 28，奶茶 14，地铁 4' })
-          .height(92)
-          .backgroundColor('#F8FAFF')
-          .borderRadius(16)
+          .height(120)
+          .fontSize(20)
+          .backgroundColor('rgba(255,255,255,0.82)')
+          .border({ width: 1, color: '#B9D6FF' })
+          .borderRadius(24)
           .onChange((value: string) => {
             this.quickText = value
           })
         Text(this.previewText)
           .fontSize(14)
-          .fontColor('#667085')
+          .fontColor('#73809A')
           .width('100%')
-        Row({ space: 12 }) {
-          Button('预览识别')
-            .layoutWeight(1)
-            .height(44)
-            .borderRadius(16)
-            .onClick(() => {
-              this.previewQuickText()
-            })
-          Button(this.loading ? '保存中' : '保存账单')
-            .layoutWeight(1)
-            .height(44)
-            .borderRadius(16)
-            .backgroundColor('#111827')
-            .onClick(() => {
-              this.saveQuickText()
-            })
-        }
       }
-      this.RecentBills(true)
+      .padding(18)
+      .backgroundColor('#EAF7FF')
+      .border({ width: 1, color: '#B9D6FF' })
+      .borderRadius(28)
+
+      Text(this.importNote)
+        .fontSize(14)
+        .fontColor('#73809A')
+        .width('100%')
+
+      Text('快捷录入')
+        .fontSize(20)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#101A33')
+        .width('100%')
+      Row({ space: 12 }) {
+        this.TypePill('支出', '#F8A13D')
+        this.TypePill('收入', '#36C77A')
+        this.TypePill('转账', '#4F86F7')
+        this.TypePill('退款', '#8B6EF6')
+      }
+      Text('选择分类（可选）')
+        .fontSize(20)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#101A33')
+        .width('100%')
+      Row({ space: 10 }) {
+        this.CategoryPill('餐饮')
+        this.CategoryPill('交通')
+        this.CategoryPill('购物')
+        this.CategoryPill('娱乐')
+      }
+      Row({ space: 12 }) {
+        Button('预览识别')
+          .layoutWeight(1)
+          .height(50)
+          .borderRadius(24)
+          .fontColor('#376BFF')
+          .backgroundColor('#EEF4FF')
+          .onClick(() => {
+            this.previewQuickText()
+          })
+        Button(this.loading ? '保存中' : '保存账单')
+          .layoutWeight(1)
+          .height(50)
+          .borderRadius(24)
+          .backgroundColor('#376BFF')
+          .onClick(() => {
+            this.saveQuickText()
+          })
+      }
     }
   }
 
   @Builder
   AdvicePage() {
     PageShell() {
-      this.Header('AI 建议', '消费体检报告与购买决策')
-      AppCard({ title: this.reportTitle }) {
-        Text(this.reportSummary)
-          .fontSize(17)
-          .lineHeight(26)
-          .fontColor('#172033')
-          .width('100%')
-        this.Info(this.reportAdvice)
-        Button('刷新月报')
-          .height(44)
-          .borderRadius(16)
-          .onClick(() => {
-            this.loadReport()
-          })
+      this.BackHeader('消费体检报告', 'AI 为你总结这个月的花钱情况', false)
+      this.ReportSummaryCard()
+      Row({ space: 14 }) {
+        this.DonutCard()
+        this.ProblemCard()
       }
-      AppCard({ title: '这笔钱该花吗？' }) {
-        TextInput({ text: this.itemName, placeholder: '想买什么' })
-          .height(46)
-          .backgroundColor('#F8FAFF')
-          .borderRadius(14)
-          .onChange((value: string) => {
-            this.itemName = value
-          })
-        TextInput({ text: this.itemAmount, placeholder: '金额' })
-          .type(InputType.Number)
-          .height(46)
-          .backgroundColor('#F8FAFF')
-          .borderRadius(14)
-          .onChange((value: string) => {
-            this.itemAmount = value
-          })
-        Text(this.decision)
-          .fontSize(28)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(this.decision === '建议等等看' || this.decision === '不建议花' ? '#EF4444' : '#16B88F')
-          .width('100%')
-        Text(this.decisionReason)
-          .fontSize(16)
-          .lineHeight(25)
-          .fontColor('#475467')
-          .width('100%')
-        Row({ space: 12 }) {
-          Button('问 AI')
-            .layoutWeight(1)
-            .height(44)
-            .borderRadius(16)
-            .onClick(() => {
-              this.decidePurchase(false)
-            })
-          Button('加入冷静清单')
-            .layoutWeight(1)
-            .height(44)
-            .borderRadius(16)
-            .backgroundColor('#111827')
-            .onClick(() => {
-              this.decidePurchase(true)
-            })
+      this.AiReportList()
+      this.PurchaseDecisionCard()
+    }
+  }
+
+  @Builder
+  ReportSummaryCard() {
+    Row({ space: 18 }) {
+      Column({ space: 22 }) {
+        Row() {
+          this.ReportMetric('本月收入 ⓘ', this.moneyText(this.monthlyIncome), '#101A33')
+          Divider().vertical(true).height(70).color('#DAE3F1')
+          this.ReportMetric('本月支出', this.monthlyExpense, '#101A33')
+        }
+        Row() {
+          this.ReportMetric('本月结余', this.freeBudgetLeft, '#28C59B')
+          Divider().vertical(true).height(70).color('#DAE3F1')
+          this.ReportMetric('存钱目标完成率', this.savingRate(), '#376BFF')
         }
       }
-      AppCard({ title: '冷静清单' }) {
-        this.Info(this.wishlistNote)
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      Stack() {
+        Circle()
+          .width(130)
+          .height(130)
+          .fill('#EAF1FF')
+        Circle()
+          .width(110)
+          .height(110)
+          .fill('#FFFFFF')
+        Column({ space: 4 }) {
+          Image($r('app.media.mw_trophy'))
+            .width(42)
+            .height(42)
+          Text('存钱目标')
+            .fontSize(13)
+            .fontColor('#73809A')
+          Text(this.moneyText(this.savingTarget))
+            .fontSize(16)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#101A33')
+        }
+      }
+      .width(140)
+      .height(140)
+    }
+    .padding(22)
+    .width('100%')
+    .backgroundColor('#E9FBFF')
+    .border({ width: 1, color: '#BCEBFF' })
+    .borderRadius(30)
+  }
+
+  @Builder
+  DonutCard() {
+    GlassCard() {
+      Text('分类支出占比 ⓘ')
+        .fontSize(19)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#101A33')
+        .width('100%')
+      Stack() {
+        Circle().width(116).height(116).fill('#EFF4FB')
+        Circle().width(76).height(76).fill('#FFFFFF')
+        Column({ space: 2 }) {
+          Text('总支出')
+            .fontSize(12)
+            .fontColor('#73809A')
+          Text(this.monthlyExpense)
+            .fontSize(17)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#101A33')
+        }
+      }
+      .height(132)
+      this.Legend('餐饮', '42.4%', '#4F8DFF')
+      this.Legend('交通', '20.8%', '#43D68A')
+      this.Legend('购物', '15.6%', '#FFD166')
+    }
+  }
+
+  @Builder
+  ProblemCard() {
+    Column({ space: 12 }) {
+      Text('!  本月最大问题')
+        .fontSize(18)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#F97316')
+        .width('100%')
+      Image($r('app.media.mw_bubble_tea'))
+        .width(82)
+        .height(82)
+      Text('外卖和奶茶支出偏高')
+        .fontSize(19)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#101A33')
+        .textAlign(TextAlign.Center)
+      Text('建议重点关注')
+        .fontSize(14)
+        .fontColor('#F97316')
+        .padding({ left: 14, right: 14, top: 6, bottom: 6 })
+        .backgroundColor('#FFF0E6')
+        .borderRadius(16)
+    }
+    .padding(18)
+    .layoutWeight(1)
+    .backgroundColor('#FFF9F2')
+    .border({ width: 1, color: '#FFD7B5' })
+    .borderRadius(28)
+  }
+
+  @Builder
+  AiReportList() {
+    GlassCard() {
+      Row({ space: 14 }) {
+        Image($r('app.media.mw_ai_robot'))
+          .width(72)
+          .height(72)
+        Column({ space: 10 }) {
+          Text('✦ AI 建议')
+            .fontSize(18)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#376BFF')
+          this.AdviceLine($r('app.media.mw_scooter'), '控制外卖预算', '建议每周不超过 ¥80，优先自己带饭或堂食')
+          this.AdviceLine($r('app.media.mw_bubble_tea'), '奶茶减少到每周 2 次', '控制频次更划算')
+          this.AdviceLine($r('app.media.mw_trophy'), '留出更多存钱空间', this.reportAdvice)
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
       }
     }
   }
 
   @Builder
+  PurchaseDecisionCard() {
+    Column({ space: 18 }) {
+      Text('这笔钱该花吗？✦')
+        .fontSize(30)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#101A33')
+        .width('100%')
+      Text('买之前，先让 AI 帮你判断一下')
+        .fontSize(16)
+        .fontColor('#73809A')
+        .width('100%')
+      GlassCard() {
+        Row({ space: 18 }) {
+          Image($r('app.media.mw_earbuds'))
+            .width(104)
+            .height(104)
+          Column({ space: 8 }) {
+            Row({ space: 8 }) {
+              TextInput({ text: this.itemName, placeholder: '想买什么' })
+                .height(46)
+                .fontSize(20)
+                .layoutWeight(1)
+                .backgroundColor('rgba(255,255,255,0)')
+                .onChange((value: string) => {
+                  this.itemName = value
+                })
+              Text('数码配件')
+                .fontSize(13)
+                .fontColor('#73809A')
+                .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+                .backgroundColor('#F2F5FA')
+                .borderRadius(15)
+            }
+            TextInput({ text: this.itemAmount, placeholder: '金额' })
+              .type(InputType.Number)
+              .height(54)
+              .fontSize(34)
+              .fontWeight(FontWeight.Bold)
+              .backgroundColor('rgba(255,255,255,0)')
+              .onChange((value: string) => {
+                this.itemAmount = value
+              })
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+        }
+        this.PurchaseFacts()
+      }
+      Column({ space: 18 }) {
+        Row() {
+          Image($r('app.media.mw_ai_robot'))
+            .width(76)
+            .height(76)
+          Text('AI 综合判断  ⓘ')
+            .fontSize(20)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#376BFF')
+            .margin({ left: 10 })
+          Blank()
+          Text(this.decision)
+            .fontSize(20)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.decision === '可以考虑' ? '#18B981' : '#EF4444')
+            .padding({ left: 14, right: 14, top: 8, bottom: 8 })
+            .backgroundColor(this.decision === '可以考虑' ? '#EAFBF3' : '#FFF0EE')
+            .borderRadius(20)
+        }
+        .width('100%')
+        Text(this.decisionReason)
+          .fontSize(23)
+          .fontWeight(FontWeight.Bold)
+          .lineHeight(34)
+          .fontColor('#101A33')
+          .width('100%')
+        Text('判断置信度：  ▬ ▬ ▬ ▬ ▬  高')
+          .fontSize(16)
+          .fontColor('#28C59B')
+          .width('100%')
+        Column({ space: 4 }) {
+          Text('AI 替代建议')
+            .fontSize(18)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#376BFF')
+            .width('100%')
+          this.AdviceLine($r('app.media.mw_trophy'), '等下月发工资后再买', '缓一缓，不影响使用体验')
+          this.AdviceLine($r('app.media.mw_scooter'), '可考虑二手', '性价比更高，能满足使用需求')
+          this.AdviceLine($r('app.media.mw_bubble_tea'), '本月减少外卖后再购买', '优化后可腾出预算')
+        }
+        .padding(16)
+        .backgroundColor('rgba(255,255,255,0.86)')
+        .borderRadius(24)
+      }
+      .padding(22)
+      .backgroundColor('#E9FBFF')
+      .border({ width: 1, color: '#BCEBFF' })
+      .borderRadius(30)
+      Button('加入冷静清单\n放一放，再想想')
+        .height(74)
+        .fontSize(21)
+        .borderRadius(28)
+        .backgroundColor('#376BFF')
+        .onClick(() => {
+          this.decidePurchase(true)
+        })
+      Button('继续咨询 AI')
+        .height(58)
+        .fontSize(18)
+        .fontColor('#101A33')
+        .borderRadius(26)
+        .backgroundColor('#FFFFFF')
+        .onClick(() => {
+          this.decidePurchase(false)
+        })
+      this.Info(this.wishlistNote)
+    }
+    .width('100%')
+  }
+
+  @Builder
   MinePage() {
     PageShell() {
-      this.Header('我的', '财务画像与目标')
-      AppCard({ title: '账户' }) {
-        Text(this.userNickname)
-          .fontSize(28)
-          .fontWeight(FontWeight.Bold)
-          .fontColor('#111827')
-          .width('100%')
-        Text('你的预算和消费建议会基于这份画像生成。')
-          .fontSize(15)
-          .fontColor('#667085')
-          .width('100%')
+      this.BackHeader('财务画像', '先了解你，AI 才能更懂你', false)
+      Row() {
+        Column() {
+          Row()
+            .width('34%')
+            .height(8)
+            .backgroundColor('#376BFF')
+            .borderRadius(4)
+        }
+        .layoutWeight(1)
+        .height(8)
+        .backgroundColor('#E8EDF9')
+        .borderRadius(4)
+        Text('1/3')
+          .fontSize(22)
+          .fontColor('#73809A')
+          .margin({ left: 16 })
       }
-      AppCard({ title: '财务画像' }) {
-        this.InputRow('月收入', this.monthlyIncome, (value: string) => {
-          this.monthlyIncome = value
-        })
-        this.InputRow('固定支出', this.fixedExpense, (value: string) => {
-          this.fixedExpense = value
-        })
-        this.InputRow('存钱目标', this.savingTarget, (value: string) => {
-          this.savingTarget = value
-        })
-        this.InputRow('负债金额', this.debtAmount, (value: string) => {
-          this.debtAmount = value
-        })
-        TextInput({ text: this.goalName, placeholder: '目标名称' })
-          .height(46)
-          .backgroundColor('#F8FAFF')
-          .borderRadius(14)
-          .onChange((value: string) => {
-            this.goalName = value
+      .width('100%')
+      this.ProfileTile('月收入', '税后收入（可自由支配部分）', this.monthlyIncome, $r('app.media.mw_trophy'), (value: string) => {
+        this.monthlyIncome = value
+      })
+      this.ProfileTile('固定支出', '房租、交通、保险等必要支出', this.fixedExpense, $r('app.media.mw_scooter'), (value: string) => {
+        this.fixedExpense = value
+      })
+      this.ProfileTile('存钱目标', '每月希望存下多少钱', this.savingTarget, $r('app.media.mw_trophy'), (value: string) => {
+        this.savingTarget = value
+      })
+      this.ProfileTile('负债情况', '信用卡、花呗、借款等', this.debtAmount, $r('app.media.mw_transit'), (value: string) => {
+        this.debtAmount = value
+      })
+      GlassCard() {
+        Row() {
+          this.SoftIcon('●', '#EEF4FF', '#376BFF')
+          Column({ space: 4 }) {
+            Text('生活阶段')
+              .fontSize(22)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#101A33')
+            Text('你的当前生活状态')
+              .fontSize(15)
+              .fontColor('#73809A')
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+          this.Segmented(['学生', '刚工作', '自由职业'], this.lifeStage, (value: string) => {
+            this.lifeStage = value
           })
-        Button(this.loading ? '保存中' : '保存画像')
-          .height(46)
-          .borderRadius(16)
-          .backgroundColor('#111827')
-          .onClick(() => {
-            this.saveProfile()
-          })
+        }
       }
+      GlassCard() {
+        Row() {
+          this.SoftIcon('◆', '#FFF2E7', '#F8A13D')
+          Column({ space: 4 }) {
+            Text('消费控制强度')
+              .fontSize(22)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#101A33')
+            Text('你希望如何管理消费')
+              .fontSize(15)
+              .fontColor('#73809A')
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+        }
+        this.Segmented(['严格省钱', '正常控制', '只想了解情况'], this.controlLevel, (value: string) => {
+          this.controlLevel = value
+        })
+      }
+      GlassCard() {
+        Row({ space: 14 }) {
+          Image($r('app.media.mw_ai_robot'))
+            .width(86)
+            .height(86)
+          Column({ space: 8 }) {
+            Text('✦ AI 会根据这些信息')
+              .fontSize(19)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#376BFF')
+            Text('判断哪些钱该花、哪些钱不该花，并为你提供更精准的消费建议。')
+              .fontSize(17)
+              .lineHeight(26)
+              .fontColor('#101A33')
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+        }
+      }
+      Button(this.loading ? '保存中' : '下一步')
+        .height(64)
+        .fontSize(22)
+        .borderRadius(28)
+        .backgroundColor('#376BFF')
+        .onClick(() => {
+          this.saveProfile()
+        })
       Button('退出登录')
-        .height(46)
-        .borderRadius(16)
-        .backgroundColor('#EF4444')
+        .height(48)
+        .fontColor('#EF4444')
+        .backgroundColor('#FFF0F0')
+        .borderRadius(22)
         .onClick(() => {
           this.logout()
         })
@@ -689,32 +1153,489 @@ struct Index {
   }
 
   @Builder
+  TopBrand(title: string, subtitle: string) {
+    Row() {
+      Column({ space: 4 }) {
+        Text(`${title}✦`)
+          .fontSize(34)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#101A33')
+        Text(subtitle)
+          .fontSize(17)
+          .fontColor('#73809A')
+      }
+      .alignItems(HorizontalAlign.Start)
+      Blank()
+      this.SoftIcon('🔔', '#FFFFFF', '#101A33')
+    }
+    .width('100%')
+  }
+
+  @Builder
+  BackHeader(title: string, subtitle: string, showHistory: boolean) {
+    Row() {
+      Text('‹')
+        .fontSize(42)
+        .fontColor('#101A33')
+        .onClick(() => {
+          this.activeTab = 0
+        })
+      Column({ space: 3 }) {
+        Text(`${title}✦`)
+          .fontSize(32)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#101A33')
+        Text(subtitle)
+          .fontSize(16)
+          .fontColor('#73809A')
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      if (showHistory) {
+        this.SoftIcon('◷', '#FFFFFF', '#101A33')
+      } else {
+        this.SoftIcon('🔔', '#FFFFFF', '#101A33')
+      }
+    }
+    .width('100%')
+  }
+
+  @Builder
+  ImportCard(title: string, subtitle: string, bg: string, color: string, icon: Resource, action: () => void) {
+    Column({ space: 16 }) {
+      Image(icon)
+        .width(78)
+        .height(78)
+      Text(title)
+        .fontSize(22)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(color)
+        .width('100%')
+      Text(subtitle)
+        .fontSize(16)
+        .lineHeight(25)
+        .fontColor('#526079')
+        .width('100%')
+      Row() {
+        Blank()
+        Text('›')
+          .fontSize(32)
+          .fontColor(color)
+          .width(52)
+          .height(52)
+          .textAlign(TextAlign.Center)
+          .backgroundColor('#FFFFFF')
+          .borderRadius(26)
+      }
+    }
+    .alignItems(HorizontalAlign.Start)
+    .layoutWeight(1)
+    .height(210)
+    .padding(20)
+    .backgroundColor(bg)
+    .border({ width: 1, color: '#CFE2FF' })
+    .borderRadius(28)
+    .onClick(action)
+  }
+
+  @Builder
+  MenuRow(icon: Resource, title: string, subtitle: string, action: () => void) {
+    Row({ space: 14 }) {
+      Image(icon)
+        .width(56)
+        .height(56)
+      Column({ space: 4 }) {
+        Text(title)
+          .fontSize(19)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#101A33')
+        Text(subtitle)
+          .fontSize(14)
+          .fontColor('#73809A')
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      Text('›')
+        .fontSize(30)
+        .fontColor('#8A96AC')
+    }
+    .width('100%')
+    .onClick(action)
+  }
+
+  @Builder
+  ProfileTile(title: string, subtitle: string, value: string, icon: Resource, change: (value: string) => void) {
+    GlassCard() {
+      Row({ space: 14 }) {
+        Image(icon)
+          .width(62)
+          .height(62)
+        Column({ space: 4 }) {
+          Text(title)
+            .fontSize(22)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#101A33')
+          Text(subtitle)
+            .fontSize(15)
+            .fontColor('#73809A')
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+        TextInput({ text: value, placeholder: '¥ 0.00' })
+          .type(InputType.Number)
+          .width(130)
+          .height(48)
+          .fontSize(22)
+          .fontColor('#73809A')
+          .textAlign(TextAlign.End)
+          .backgroundColor('rgba(255,255,255,0)')
+          .onChange(change)
+        Text('›')
+          .fontSize(28)
+          .fontColor('#8A96AC')
+      }
+    }
+  }
+
+  @Builder
+  Segmented(options: string[], selected: string, change: (value: string) => void) {
+    Row({ space: 0 }) {
+      ForEach(options, (item: string) => {
+        Text(item)
+          .fontSize(15)
+          .fontColor(selected === item ? '#376BFF' : '#526079')
+          .fontWeight(selected === item ? FontWeight.Bold : FontWeight.Regular)
+          .height(44)
+          .padding({ left: 14, right: 14 })
+          .textAlign(TextAlign.Center)
+          .backgroundColor(selected === item ? '#EEF4FF' : 'rgba(255,255,255,0)')
+          .border({ width: selected === item ? 1 : 0, color: '#AFC4FF' })
+          .borderRadius(16)
+          .onClick(() => {
+            change(item)
+          })
+      })
+    }
+    .padding(4)
+    .backgroundColor('#F7F9FD')
+    .border({ width: 1, color: '#E3E9F4' })
+    .borderRadius(20)
+  }
+
+  @Builder
+  TypePill(label: string, color: string) {
+    Row({ space: 8 }) {
+      Text(label === '支出' ? '↓' : label === '收入' ? '↑' : label === '转账' ? '↔' : '↺')
+        .fontSize(17)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#FFFFFF')
+        .width(32)
+        .height(32)
+        .textAlign(TextAlign.Center)
+        .backgroundColor(color)
+        .borderRadius(16)
+      Text(label)
+        .fontSize(17)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#101A33')
+    }
+    .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+    .backgroundColor(this.selectedQuickType === label ? '#EEF4FF' : '#FFFFFF')
+    .border({ width: 1, color: this.selectedQuickType === label ? '#AFC4FF' : '#E3E9F4' })
+    .borderRadius(18)
+    .onClick(() => {
+      this.selectedQuickType = label
+    })
+  }
+
+  @Builder
+  CategoryPill(label: string) {
+    Text(label)
+      .fontSize(16)
+      .fontWeight(this.selectedCategory === label ? FontWeight.Bold : FontWeight.Regular)
+      .fontColor(this.selectedCategory === label ? '#376BFF' : '#526079')
+      .height(46)
+      .padding({ left: 16, right: 16 })
+      .textAlign(TextAlign.Center)
+      .backgroundColor(this.selectedCategory === label ? '#EEF4FF' : '#FFFFFF')
+      .border({ width: 1, color: this.selectedCategory === label ? '#AFC4FF' : '#E3E9F4' })
+      .borderRadius(18)
+      .onClick(() => {
+        this.selectedCategory = label
+      })
+  }
+
+  @Builder
+  PurchaseFacts() {
+    Row() {
+      this.Fact('是否刚需', '非刚需', '#43C86A')
+      this.Fact('计划用途', '日常娱乐', '#8B6EF6')
+      this.Fact('购买时间', '本周内', '#4F86F7')
+      this.Fact('本月剩余预算', this.freeBudgetLeft, '#28C59B')
+    }
+    .padding({ top: 18 })
+    .width('100%')
+  }
+
+  @Builder
+  Fact(title: string, value: string, color: string) {
+    Column({ space: 4 }) {
+      Text(title)
+        .fontSize(12)
+        .fontColor('#73809A')
+      Text(value)
+        .fontSize(15)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#101A33')
+    }
+    .layoutWeight(1)
+    .alignItems(HorizontalAlign.Center)
+  }
+
+  @Builder
+  RiskChip(name: string, amount: string, hint: string, color: string, icon: Resource) {
+    Column({ space: 8 }) {
+      Row({ space: 8 }) {
+        Image(icon)
+          .width(44)
+          .height(44)
+        Column({ space: 2 }) {
+          Text(name)
+            .fontSize(16)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#101A33')
+          Text(amount)
+            .fontSize(14)
+            .fontColor('#526079')
+        }
+        .alignItems(HorizontalAlign.Start)
+      }
+      .width('100%')
+      Row()
+        .width('76%')
+        .height(8)
+        .backgroundColor(color)
+        .borderRadius(4)
+      Text(hint)
+        .fontSize(12)
+        .fontColor(color)
+    }
+    .padding(12)
+    .layoutWeight(1)
+    .height(118)
+    .backgroundColor('#F8FAFF')
+    .borderRadius(18)
+  }
+
+  @Builder
+  AdviceLine(icon: Resource, title: string, subtitle: string) {
+    Row({ space: 12 }) {
+      Image(icon)
+        .width(46)
+        .height(46)
+      Column({ space: 3 }) {
+        Text(title)
+          .fontSize(17)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#101A33')
+        Text(subtitle)
+          .fontSize(13)
+          .fontColor('#73809A')
+          .lineHeight(18)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      Text('›')
+        .fontSize(26)
+        .fontColor('#376BFF')
+    }
+    .padding(12)
+    .backgroundColor('#FFFFFF')
+    .border({ width: 1, color: '#E3E9F4' })
+    .borderRadius(18)
+  }
+
+  @Builder
+  ReportMetric(title: string, value: string, color: string) {
+    Column({ space: 8 }) {
+      Text(title)
+        .fontSize(15)
+        .fontColor('#526079')
+      Text(value)
+        .fontSize(25)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(color)
+    }
+    .layoutWeight(1)
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  Legend(name: string, percent: string, color: string) {
+    Row({ space: 8 }) {
+      Circle().width(10).height(10).fill(color)
+      Text(name)
+        .fontSize(14)
+        .fontColor('#101A33')
+      Blank()
+      Text(percent)
+        .fontSize(14)
+        .fontColor('#73809A')
+    }
+    .width('100%')
+  }
+
+  @Builder
+  RecentBills(canDelete: boolean) {
+    GlassCard() {
+      Row() {
+        Text(canDelete ? '最近导入' : '最近账单')
+          .fontSize(20)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#101A33')
+        Blank()
+        Text(canDelete ? '全部记录 ›' : '全部账单 ›')
+          .fontSize(15)
+          .fontColor('#526079')
+      }
+      .width('100%')
+      if (this.bills.length === 0) {
+        this.Info('还没有账单。去“账单”页输入一句话，先记一笔试试。')
+      } else {
+        ForEach(this.bills, (item: BillRow) => {
+          Row({ space: 12 }) {
+            Image(item.icon)
+              .width(48)
+              .height(48)
+            Column({ space: 4 }) {
+              Text(item.title)
+                .fontSize(17)
+                .fontWeight(FontWeight.Bold)
+                .fontColor('#101A33')
+              Text(item.time)
+                .fontSize(13)
+                .fontColor('#8A96AC')
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+            Column({ space: 5 }) {
+              Text(item.amount)
+                .fontSize(17)
+                .fontWeight(FontWeight.Bold)
+                .fontColor('#101A33')
+              Text(item.tag)
+                .fontSize(13)
+                .fontColor(item.tone)
+                .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                .backgroundColor(item.tone === '#EF4444' ? '#FFF0F0' : item.tone === '#F97316' ? '#FFF3E8' : '#EAFBF3')
+                .borderRadius(14)
+            }
+            .alignItems(HorizontalAlign.End)
+            if (canDelete) {
+              Button('删')
+                .height(32)
+                .width(42)
+                .backgroundColor('#FFF0F0')
+                .fontColor('#EF4444')
+                .onClick(() => {
+                  this.deleteBill(item.id)
+                })
+            }
+          }
+          .height(68)
+          this.Separator()
+        })
+      }
+    }
+  }
+
+  @Builder
+  Field(placeholder: string, value: string, change: (value: string) => void, secret: boolean) {
+    TextInput({ text: value, placeholder: placeholder })
+      .type(secret ? InputType.Password : InputType.Normal)
+      .height(50)
+      .fontSize(16)
+      .backgroundColor('#F8FAFF')
+      .borderRadius(16)
+      .onChange(change)
+  }
+
+  @Builder
+  SoftIcon(symbol: string, bg: string, color: string) {
+    Text(symbol)
+      .fontSize(20)
+      .fontColor(color)
+      .fontWeight(FontWeight.Bold)
+      .width(50)
+      .height(50)
+      .textAlign(TextAlign.Center)
+      .backgroundColor(bg)
+      .border({ width: 1, color: '#E3E9F4' })
+      .borderRadius(18)
+  }
+
+  @Builder
+  Separator() {
+    Divider()
+      .color('#E3E9F4')
+      .height(1)
+      .margin({ left: 8, right: 8 })
+  }
+
+  @Builder
+  Metric(title: string, value: string, color: string) {
+    Column({ space: 6 }) {
+      Text(title)
+        .fontSize(14)
+        .fontColor('#73809A')
+      Text(value)
+        .fontSize(21)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(color)
+    }
+    .layoutWeight(1)
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  Info(text: string) {
+    Text(text)
+      .fontSize(15)
+      .lineHeight(23)
+      .fontColor('#73809A')
+      .padding(14)
+      .width('100%')
+      .backgroundColor('#F8FAFF')
+      .borderRadius(18)
+  }
+
+  @Builder
   BottomNav() {
     Row() {
-      this.NavButton(0, '首页', 'H')
-      this.NavButton(1, '账单', 'B')
-      this.NavButton(2, 'AI建议', 'AI')
-      this.NavButton(3, '我的', 'M')
+      this.NavButton(0, '首页', '⌂')
+      this.NavButton(1, '账单', '☰')
+      this.NavButton(2, 'AI建议', '✦')
+      this.NavButton(3, '我的', '●')
     }
-    .height(72)
+    .height(76)
     .margin({ left: 18, right: 18, bottom: 16 })
     .padding({ left: 8, right: 8 })
-    .backgroundColor('rgba(255,255,255,0.94)')
+    .backgroundColor('rgba(255,255,255,0.96)')
+    .border({ width: 1, color: '#E3E9F4' })
     .borderRadius(28)
-    .border({ width: 1, color: '#E7ECF5' })
   }
 
   @Builder
   NavButton(index: number, label: string, icon: string) {
     Column({ space: 3 }) {
       Text(icon)
-        .fontSize(index === 2 ? 15 : 18)
+        .fontSize(22)
         .fontWeight(FontWeight.Bold)
-        .fontColor(this.activeTab === index ? '#3478F6' : '#A8B2C3')
+        .fontColor(this.activeTab === index ? '#376BFF' : '#AEB8CA')
       Text(label)
         .fontSize(12)
         .fontWeight(this.activeTab === index ? FontWeight.Bold : FontWeight.Regular)
-        .fontColor(this.activeTab === index ? '#3478F6' : '#8A94A6')
+        .fontColor(this.activeTab === index ? '#376BFF' : '#8A96AC')
     }
     .layoutWeight(1)
     .height(64)
@@ -734,200 +1655,21 @@ struct Index {
     })
   }
 
-  @Builder
-  Header(title: string, subtitle: string) {
-    Row() {
-      Column({ space: 4 }) {
-        Text(title)
-          .fontSize(34)
-          .fontWeight(FontWeight.Bold)
-          .fontColor('#111827')
-        Text(subtitle)
-          .fontSize(16)
-          .fontColor('#667085')
-      }
-      .alignItems(HorizontalAlign.Start)
-      Blank()
-      Text(this.loading ? '处理中' : '已同步')
-        .fontSize(13)
-        .fontColor(this.loading ? '#F97316' : '#16B88F')
-        .padding({ left: 12, right: 12, top: 7, bottom: 7 })
-        .backgroundColor('#F8FAFF')
-        .borderRadius(18)
-    }
-    .width('100%')
-  }
-
-  @Builder
-  Metric(title: string, value: string, color: string) {
-    Column({ space: 6 }) {
-      Text(title)
-        .fontSize(14)
-        .fontColor('#667085')
-      Text(value)
-        .fontSize(21)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(color)
-    }
-    .layoutWeight(1)
-    .alignItems(HorizontalAlign.Start)
-  }
-
-  @Builder
-  AiCard(title: string, content: string) {
-    Row({ space: 14 }) {
-      Text('AI')
-        .fontSize(15)
-        .fontWeight(FontWeight.Bold)
-        .fontColor('#3478F6')
-        .width(54)
-        .height(54)
-        .textAlign(TextAlign.Center)
-        .backgroundColor('#EEF4FF')
-        .borderRadius(27)
-      Column({ space: 6 }) {
-        Text(title)
-          .fontSize(17)
-          .fontWeight(FontWeight.Bold)
-          .fontColor('#3478F6')
-        Text(content)
-          .fontSize(18)
-          .lineHeight(28)
-          .fontWeight(FontWeight.Medium)
-          .fontColor('#172033')
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-    }
-    .padding(20)
-    .width('100%')
-    .backgroundColor('#F8FAFF')
-    .borderRadius(26)
-    .border({ width: 1, color: '#DDE7FF' })
-  }
-
-  @Builder
-  RiskCard() {
-    AppCard({ title: '高风险支出' }) {
-      if (this.risks.length === 0) {
-        this.Info('暂无风险类别。保存几笔账单后，这里会显示本月支出重点。')
-      } else {
-        ForEach(this.risks, (item: RiskRow) => {
-          Row() {
-            Text(item.name)
-              .fontSize(17)
-              .fontWeight(FontWeight.Medium)
-              .fontColor('#172033')
-            Blank()
-            Column({ space: 4 }) {
-              Text(item.amount)
-                .fontSize(16)
-                .fontWeight(FontWeight.Bold)
-                .fontColor('#172033')
-              Text(item.hint)
-                .fontSize(12)
-                .fontColor(item.color)
-            }
-            .alignItems(HorizontalAlign.End)
-          }
-          .padding(12)
-          .backgroundColor('#F8FAFF')
-          .borderRadius(16)
-        })
-      }
-    }
-  }
-
-  @Builder
-  RecentBills(canDelete: boolean) {
-    AppCard({ title: canDelete ? '全部账单' : '最近账单' }) {
-      if (this.bills.length === 0) {
-        this.Info('还没有账单。去“账单”页输入一句话，先记一笔试试。')
-      } else {
-        ForEach(this.bills, (item: BillRow) => {
-          Row() {
-            Column({ space: 4 }) {
-              Text(item.title)
-                .fontSize(17)
-                .fontWeight(FontWeight.Medium)
-                .fontColor('#172033')
-              Text(item.time)
-                .fontSize(13)
-                .fontColor('#98A2B3')
-            }
-            .alignItems(HorizontalAlign.Start)
-            Blank()
-            Text(item.amount)
-              .fontSize(17)
-              .fontWeight(FontWeight.Bold)
-              .fontColor('#172033')
-            Text(item.tag)
-              .fontSize(13)
-              .fontColor(item.tone)
-              .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-              .backgroundColor('#F5F7FB')
-              .borderRadius(16)
-              .margin({ left: 10 })
-            if (canDelete) {
-              Button('删')
-                .height(32)
-                .width(44)
-                .margin({ left: 8 })
-                .backgroundColor('#FEE2E2')
-                .fontColor('#EF4444')
-                .onClick(() => {
-                  this.deleteBill(item.id)
-                })
-            }
-          }
-          .height(62)
-        })
-      }
-    }
-  }
-
-  @Builder
-  InputRow(label: string, value: string, change: (value: string) => void) {
-    Row({ space: 12 }) {
-      Text(label)
-        .fontSize(15)
-        .fontColor('#667085')
-        .width(78)
-      TextInput({ text: value, placeholder: label })
-        .type(InputType.Number)
-        .layoutWeight(1)
-        .height(44)
-        .backgroundColor('#F8FAFF')
-        .borderRadius(14)
-        .onChange(change)
-    }
-  }
-
-  @Builder
-  Info(text: string) {
-    Text(text)
-      .fontSize(15)
-      .lineHeight(24)
-      .fontColor('#667085')
-      .padding(14)
-      .width('100%')
-      .backgroundColor('#F8FAFF')
-      .borderRadius(16)
-  }
-
   parseBills(value: Object): BillRow[] {
     const array = value as Array<Record<string, Object>>
     const result: BillRow[] = []
     for (let i = 0; i < array.length; i++) {
       const row = array[i]
       const judgement = this.asString(row['aiJudgement'], 'OK_SPEND')
+      const merchant = this.asString(row['merchant'], '账单')
       result.push(new BillRow(
         this.asNumber(row['id']),
-        this.asString(row['merchant'], '账单'),
+        merchant,
         this.shortTime(this.asString(row['consumeTime'], '')),
         this.money(row['amount']),
         this.judgementText(judgement),
-        this.judgementColor(judgement)
+        this.judgementColor(judgement),
+        this.iconFor(merchant)
       ))
     }
     return result
@@ -938,11 +1680,13 @@ struct Index {
     const result: RiskRow[] = []
     for (let i = 0; i < array.length; i++) {
       const row = array[i]
+      const name = this.asString(row['categoryName'], '其他')
       result.push(new RiskRow(
-        this.asString(row['categoryName'], '其他'),
+        name,
         this.money(row['amount']),
         `本月 ${this.asString(row['count'], '0')} 笔`,
-        i < 2 ? '#F97316' : '#10B981'
+        i < 2 ? '#F97316' : '#28C59B',
+        this.iconFor(name)
       ))
     }
     return result
@@ -968,10 +1712,10 @@ struct Index {
   }
 
   judgementText(value: string): string {
-    if (value === 'MUST_SPEND') return '必要'
-    if (value === 'SPEND_LESS') return '少花'
-    if (value === 'NOT_RECOMMENDED') return '不建议'
-    if (value === 'DELAY') return '等等'
+    if (value === 'MUST_SPEND') return '合理'
+    if (value === 'SPEND_LESS') return '建议少花'
+    if (value === 'NOT_RECOMMENDED') return '不建议花'
+    if (value === 'DELAY') return '建议延后'
     return '合理'
   }
 
@@ -983,9 +1727,34 @@ struct Index {
 
   decisionText(value: string): string {
     if (value === 'NOT_RECOMMENDED') return '不建议花'
-    if (value === 'DELAY') return '建议等等看'
-    if (value === 'SPEND_LESS') return '可以少花点'
+    if (value === 'DELAY') return '建议延后'
+    if (value === 'SPEND_LESS') return '建议谨慎'
     return '可以考虑'
+  }
+
+  iconFor(value: string): Resource {
+    if (value.indexOf('奶') >= 0 || value.indexOf('茶') >= 0 || value.indexOf('餐') >= 0 || value.indexOf('饭') >= 0) {
+      return $r('app.media.mw_bubble_tea')
+    }
+    if (value.indexOf('外卖') >= 0 || value.indexOf('打车') >= 0) {
+      return $r('app.media.mw_scooter')
+    }
+    if (value.indexOf('地铁') >= 0 || value.indexOf('交通') >= 0) {
+      return $r('app.media.mw_transit')
+    }
+    if (value.indexOf('耳机') >= 0 || value.indexOf('数码') >= 0) {
+      return $r('app.media.mw_earbuds')
+    }
+    return $r('app.media.mw_trophy')
+  }
+
+  savingRate(): string {
+    const target = this.num(this.savingTarget)
+    const left = this.asNumberText(this.freeBudgetLeft)
+    if (target <= 0) {
+      return '0%'
+    }
+    return `${Math.min(100, Math.max(0, Math.round(left / target * 100)))}%`
   }
 
   money(value: Object): string {
@@ -998,6 +1767,11 @@ struct Index {
 
   num(value: string): number {
     const parsed = Number(value)
+    return Number.isFinite(parsed) ? parsed : 0
+  }
+
+  asNumberText(value: string): number {
+    const parsed = Number(value.replace('¥', '').replace(',', ''))
     return Number.isFinite(parsed) ? parsed : 0
   }
 
@@ -1076,9 +1850,9 @@ struct PageShell {
     Scroll() {
       Column({ space: 18 }) {
         this.content()
-        Blank().height(90)
+        Blank().height(96)
       }
-      .padding({ left: 18, right: 18, top: 28 })
+      .padding({ left: 18, right: 18, top: 26 })
       .width('100%')
     }
     .scrollBar(BarState.Off)
@@ -1088,23 +1862,17 @@ struct PageShell {
 }
 
 @Component
-struct AppCard {
-  title: string = ''
+struct GlassCard {
   @BuilderParam content: () => void
 
   build() {
     Column({ space: 14 }) {
-      Text(this.title)
-        .fontSize(20)
-        .fontWeight(FontWeight.Bold)
-        .fontColor('#172033')
-        .width('100%')
       this.content()
     }
     .padding(18)
     .width('100%')
-    .backgroundColor('rgba(255,255,255,0.88)')
-    .borderRadius(24)
-    .border({ width: 1, color: '#E7ECF5' })
+    .backgroundColor('rgba(255,255,255,0.92)')
+    .border({ width: 1, color: '#E3E9F4' })
+    .borderRadius(28)
   }
 }
