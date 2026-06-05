@@ -1,5 +1,8 @@
 import promptAction from '@ohos.promptAction';
+import preferences from '@ohos.data.preferences';
+import common from '@ohos.app.ability.common';
 import { ApiClient, ApiError } from '../common/ApiClient';
+import { APP_NAME } from '../common/AppConfig';
 
 class BillRow {
   id: number = 0
@@ -68,12 +71,13 @@ class PurchasePayload {
 struct Index {
   private api: ApiClient = new ApiClient()
 
+  @State booting: boolean = true
   @State activeTab: number = 0
   @State isAuthed: boolean = false
   @State loading: boolean = false
-  @State message: string = '请先登录或注册'
+  @State message: string = '欢迎回来'
+  @State userNickname: string = '理性消费者'
 
-  @State apiBaseUrl: string = 'http://192.168.0.34:8080/api'
   @State username: string = 'demo'
   @State password: string = '123456'
   @State nickname: string = '理性消费者'
@@ -87,44 +91,86 @@ struct Index {
   @State monthlyExpense: string = '¥0.00'
   @State freeBudgetLeft: string = '¥0.00'
   @State dailySuggestion: string = '¥0.00'
-  @State todayAdvice: string = '登录后加载 AI 今日建议'
+  @State todayAdvice: string = '记录几笔消费后，我会帮你判断今天还能花多少。'
   @State savingProgress: string = '¥0.00'
   @State risks: RiskRow[] = []
   @State bills: BillRow[] = []
 
   @State quickText: string = '今天吃饭 28，奶茶 14，地铁 4'
-  @State previewText: string = '输入一句话后可先预览识别结果'
+  @State previewText: string = '输入一句话后，可先预览识别结果。'
 
   @State reportTitle: string = '消费体检报告'
-  @State reportSummary: string = '登录后加载月度报告'
+  @State reportSummary: string = '本月还没有足够记录，先记几笔账试试。'
   @State reportAdvice: string = '暂无建议'
 
   @State itemName: string = '蓝牙耳机'
   @State itemAmount: string = '499'
   @State decision: string = '等待判断'
   @State decisionReason: string = '输入想买的东西，让 AI 帮你判断。'
+  @State wishlistNote: string = '还没有加入冷静清单的物品。'
 
   aboutToAppear(): void {
-    this.api.setBaseUrl(this.apiBaseUrl)
+    this.restoreSession()
+  }
+
+  async restoreSession(): Promise<void> {
+    this.booting = true
+    try {
+      const store = await this.store()
+      const token = (await store.get('token', '')).toString()
+      const savedName = (await store.get('nickname', '')).toString()
+      if (token.length === 0) {
+        await this.warmupService()
+        this.booting = false
+        return
+      }
+      this.api.setToken(token)
+      const raw = await this.api.get('/me')
+      const user = JSON.parse(raw) as Record<string, Object>
+      this.userNickname = this.asString(user['nickname'], savedName.length > 0 ? savedName : this.userNickname)
+      this.username = this.asString(user['username'], this.username)
+      this.isAuthed = true
+      await this.refreshAll()
+    } catch (err) {
+      await this.clearSessionOnly()
+      this.message = '登录已过期，请重新登录。'
+    } finally {
+      this.booting = false
+    }
+  }
+
+  async warmupService(): Promise<void> {
+    try {
+      await this.api.get('/ping')
+      this.message = '欢迎回来'
+    } catch (err) {
+      this.message = '服务暂时不可用，请稍后再试。'
+    }
   }
 
   async login(register: boolean): Promise<void> {
-    this.api.setBaseUrl(this.apiBaseUrl)
+    if (this.username.trim().length === 0 || this.password.trim().length === 0) {
+      this.toast('请填写用户名和密码。')
+      return
+    }
     this.loading = true
     try {
-      const path = register ? '/auth/register' : '/auth/login'
       const body = new AuthPayload()
-      body.username = this.username
+      body.username = this.username.trim()
       body.password = this.password
-      body.nickname = register ? this.nickname : ''
-      const raw = await this.api.post(path, body)
+      body.nickname = register ? this.nickname.trim() : ''
+      const raw = await this.api.post(register ? '/auth/register' : '/auth/login', body)
       const parsed = JSON.parse(raw) as Record<string, Object>
-      this.api.setToken(this.asString(parsed['token']))
+      const user = parsed['user'] as Record<string, Object>
+      const token = this.asString(parsed['token'])
+      this.api.setToken(token)
+      this.userNickname = this.asString(user['nickname'], this.nickname)
+      await this.saveSession(token, this.userNickname)
       this.isAuthed = true
-      this.message = register ? '注册并登录成功' : '登录成功'
+      this.message = register ? '注册成功，欢迎开始记账。' : '登录成功。'
       await this.refreshAll()
     } catch (err) {
-      this.toast(this.errText(err))
+      this.toast(this.friendlyError(err))
     } finally {
       this.loading = false
     }
@@ -138,6 +184,7 @@ struct Index {
     await this.loadDashboard()
     await this.loadBills()
     await this.loadReport()
+    await this.loadWishlist()
   }
 
   async loadProfile(): Promise<void> {
@@ -150,7 +197,7 @@ struct Index {
       this.debtAmount = this.asMoneyInput(profile['debtAmount'], this.debtAmount)
       this.goalName = this.asString(profile['goalName'], this.goalName)
     } catch (err) {
-      this.message = this.errText(err)
+      this.message = this.friendlyError(err)
     }
   }
 
@@ -164,10 +211,11 @@ struct Index {
       body.debtAmount = this.num(this.debtAmount)
       body.goalName = this.goalName
       await this.api.put('/profile', body)
-      this.toast('财务画像已保存')
+      this.toast('财务画像已保存。')
       await this.loadDashboard()
+      await this.loadReport()
     } catch (err) {
-      this.toast(this.errText(err))
+      this.toast(this.friendlyError(err))
     } finally {
       this.loading = false
     }
@@ -185,7 +233,7 @@ struct Index {
       this.risks = this.parseRisks(dashboard['riskyCategories'])
       this.bills = this.parseBills(dashboard['recentBills'])
     } catch (err) {
-      this.message = this.errText(err)
+      this.message = this.friendlyError(err)
     }
   }
 
@@ -194,35 +242,45 @@ struct Index {
       const raw = await this.api.get('/bills')
       this.bills = this.parseBills(JSON.parse(raw) as Object)
     } catch (err) {
-      this.message = this.errText(err)
+      this.message = this.friendlyError(err)
     }
   }
 
   async previewQuickText(): Promise<void> {
+    if (this.quickText.trim().length === 0) {
+      this.previewText = '先写一句消费记录，例如：今天吃饭 28。'
+      return
+    }
     try {
       const body = new TextPayload()
       body.text = this.quickText
       const raw = await this.api.post('/bills/parse-text', body)
       const rows = this.parseBillRequests(JSON.parse(raw) as Object)
-      this.previewText = rows.length === 0 ? '未识别到账单' : rows.join('；')
+      this.previewText = rows.length === 0 ? '暂未识别到账单，可以换一种说法。' : rows.join('；')
     } catch (err) {
-      this.previewText = this.errText(err)
+      this.previewText = this.friendlyError(err)
     }
   }
 
   async saveQuickText(): Promise<void> {
+    if (this.quickText.trim().length === 0) {
+      this.toast('先写一句消费记录。')
+      return
+    }
     this.loading = true
     try {
       const body = new TextPayload()
       body.text = this.quickText
       body.source = 'TEXT'
       await this.api.post('/import/wechat', body)
-      this.toast('账单已保存')
+      this.toast('账单已保存。')
+      this.previewText = '已保存，继续输入下一笔也可以。'
       await this.loadDashboard()
       await this.loadBills()
+      await this.loadReport()
       this.activeTab = 1
     } catch (err) {
-      this.toast(this.errText(err))
+      this.toast(this.friendlyError(err))
     } finally {
       this.loading = false
     }
@@ -231,11 +289,12 @@ struct Index {
   async deleteBill(id: number): Promise<void> {
     try {
       await this.api.delete(`/bills/${id}`)
-      this.toast('账单已删除')
+      this.toast('账单已删除。')
       await this.loadDashboard()
       await this.loadBills()
+      await this.loadReport()
     } catch (err) {
-      this.toast(this.errText(err))
+      this.toast(this.friendlyError(err))
     }
   }
 
@@ -245,34 +304,65 @@ struct Index {
       const report = JSON.parse(raw) as Record<string, Object>
       this.reportTitle = `消费体检报告 ${this.asString(report['periodKey'], '')}`
       const summary = report['summary'] as Record<string, Object>
-      this.reportSummary = `本月支出 ${this.money(summary['monthlyExpense'])}，剩余自由预算 ${this.money(summary['freeBudgetLeft'])}，存钱进度 ${this.money(summary['savingProgress'])}`
+      this.reportSummary = `本月支出 ${this.money(summary['monthlyExpense'])}，剩余自由预算 ${this.money(summary['freeBudgetLeft'])}，存钱进度 ${this.money(summary['savingProgress'])}。`
       this.reportAdvice = this.parseFirstInsight(report['insights'])
     } catch (err) {
-      this.reportSummary = this.errText(err)
+      this.reportSummary = this.friendlyError(err)
     }
   }
 
   async decidePurchase(addToWishlist: boolean): Promise<void> {
+    if (this.itemName.trim().length === 0 || this.num(this.itemAmount) <= 0) {
+      this.toast('请填写想买的东西和金额。')
+      return
+    }
     this.loading = true
     try {
       const body = new PurchasePayload()
-      body.itemName = this.itemName
+      body.itemName = this.itemName.trim()
       body.amount = this.num(this.itemAmount)
       const raw = await this.api.post(addToWishlist ? '/wishlist' : '/ai/purchase-decision', body)
       const parsed = JSON.parse(raw) as Record<string, Object>
       this.decision = this.decisionText(this.asString(parsed['decision'], 'DELAY'))
-      this.decisionReason = this.asString(parsed['reason'], '建议先放入冷静清单。')
-      this.toast(addToWishlist ? '已加入冷静清单' : 'AI 已给出建议')
+      this.decisionReason = this.asString(parsed['reason'], '建议先放入冷静清单，明天再决定。')
+      this.toast(addToWishlist ? '已加入冷静清单。' : 'AI 已给出建议。')
+      if (addToWishlist) {
+        await this.loadWishlist()
+      }
     } catch (err) {
-      this.toast(this.errText(err))
+      this.toast(this.friendlyError(err))
     } finally {
       this.loading = false
     }
   }
 
+  async loadWishlist(): Promise<void> {
+    try {
+      const raw = await this.api.get('/wishlist')
+      const rows = JSON.parse(raw) as Array<Record<string, Object>>
+      if (rows.length === 0) {
+        this.wishlistNote = '还没有加入冷静清单的物品。'
+        return
+      }
+      const first = rows[0]
+      this.wishlistNote = `${this.asString(first['itemName'], '想买的东西')} 已在冷静清单，建议：${this.decisionText(this.asString(first['decision'], 'DELAY'))}`
+    } catch (err) {
+      this.wishlistNote = '冷静清单暂时无法加载。'
+    }
+  }
+
+  async logout(): Promise<void> {
+    await this.clearSessionOnly()
+    this.isAuthed = false
+    this.activeTab = 0
+    this.message = '已退出登录。'
+  }
+
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      if (!this.isAuthed) {
+      if (this.booting) {
+        this.SplashPage()
+      } else if (!this.isAuthed) {
         this.AuthPage()
       } else {
         Column() {
@@ -297,19 +387,51 @@ struct Index {
   }
 
   @Builder
+  SplashPage() {
+    Column({ space: 14 }) {
+      Text(APP_NAME)
+        .fontSize(42)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#111827')
+      Text('正在整理你的消费建议')
+        .fontSize(16)
+        .fontColor('#667085')
+    }
+    .justifyContent(FlexAlign.Center)
+    .width('100%')
+    .height('100%')
+    .backgroundColor('#F7F9FF')
+  }
+
+  @Builder
   AuthPage() {
     Scroll() {
       Column({ space: 18 }) {
-        this.Header('该花吗', '连接后端，开始真实体验')
-        AppCard({ title: '后端地址' }) {
-          TextInput({ text: this.apiBaseUrl, placeholder: 'http://电脑局域网IP:8080/api' })
-            .onChange((value: string) => {
-              this.apiBaseUrl = value
-            })
-            .height(48)
-            .backgroundColor('#F8FAFF')
-            .borderRadius(14)
+        Column({ space: 10 }) {
+          Text(APP_NAME)
+            .fontSize(42)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#111827')
+            .width('100%')
+          Text('AI 消费决策记账助手')
+            .fontSize(18)
+            .fontColor('#667085')
+            .width('100%')
         }
+        .alignItems(HorizontalAlign.Start)
+        .width('100%')
+        .margin({ top: 60, bottom: 8 })
+
+        Column({ space: 12 }) {
+          this.Metric('本月可花', '清楚', '#3478F6')
+          this.Metric('买前判断', '冷静', '#16B88F')
+        }
+        .padding(20)
+        .width('100%')
+        .backgroundColor('#EAFBFF')
+        .borderRadius(30)
+        .border({ width: 1, color: '#BDEFFF' })
+
         AppCard({ title: '登录 / 注册' }) {
           TextInput({ text: this.username, placeholder: '用户名' })
             .onChange((value: string) => {
@@ -334,14 +456,14 @@ struct Index {
             .backgroundColor('#F8FAFF')
             .borderRadius(14)
           Row({ space: 12 }) {
-            Button('登录')
+            Button(this.loading ? '登录中' : '登录')
               .layoutWeight(1)
               .height(48)
               .borderRadius(16)
               .onClick(() => {
                 this.login(false)
               })
-            Button('注册并登录')
+            Button(this.loading ? '请稍候' : '注册并登录')
               .layoutWeight(1)
               .height(48)
               .borderRadius(16)
@@ -362,14 +484,14 @@ struct Index {
   @Builder
   HomePage() {
     PageShell() {
-      this.Header('该花吗', 'AI 消费决策助手')
+      this.Header(APP_NAME, `${this.userNickname}，今天也要理性消费`)
       Row() {
-        Text('早上好，今天也要理性消费哦')
+        Text('今日消费概览')
           .fontSize(17)
           .fontColor('#172033')
           .fontWeight(FontWeight.Medium)
         Blank()
-        Button('刷新')
+        Button(this.loading ? '刷新中' : '刷新')
           .height(36)
           .borderRadius(18)
           .onClick(() => {
@@ -389,11 +511,11 @@ struct Index {
           .width('100%')
         Row() {
           this.Metric('本月已支出', this.monthlyExpense, '#172033')
-          this.Metric('建议今日不超过', this.dailySuggestion, '#3478F6')
+          this.Metric('今日建议不超过', this.dailySuggestion, '#3478F6')
         }
         Row() {
           this.Metric('存钱目标', this.moneyText(this.savingTarget), '#172033')
-          this.Metric('当前存钱进度', this.savingProgress, '#16B88F')
+          this.Metric('当前进度', this.savingProgress, '#16B88F')
         }
       }
       .padding(20)
@@ -410,7 +532,7 @@ struct Index {
   @Builder
   BillsPage() {
     PageShell() {
-      this.Header('账单体验', '一句话记账、保存、刷新列表')
+      this.Header('账单', '一句话记账，自动分类并给出消费判断')
       AppCard({ title: '快速记一笔' }) {
         TextArea({ text: this.quickText, placeholder: '今天吃饭 28，奶茶 14，地铁 4' })
           .height(92)
@@ -431,7 +553,7 @@ struct Index {
             .onClick(() => {
               this.previewQuickText()
             })
-          Button('保存账单')
+          Button(this.loading ? '保存中' : '保存账单')
             .layoutWeight(1)
             .height(44)
             .borderRadius(16)
@@ -482,7 +604,7 @@ struct Index {
         Text(this.decision)
           .fontSize(28)
           .fontWeight(FontWeight.Bold)
-          .fontColor(this.decision === '建议延后' || this.decision === '不建议花' ? '#EF4444' : '#16B88F')
+          .fontColor(this.decision === '建议等等看' || this.decision === '不建议花' ? '#EF4444' : '#16B88F')
           .width('100%')
         Text(this.decisionReason)
           .fontSize(16)
@@ -507,28 +629,26 @@ struct Index {
             })
         }
       }
+      AppCard({ title: '冷静清单' }) {
+        this.Info(this.wishlistNote)
+      }
     }
   }
 
   @Builder
   MinePage() {
     PageShell() {
-      this.Header('我的', 'API 设置与财务画像')
-      AppCard({ title: '后端 API 地址' }) {
-        TextInput({ text: this.apiBaseUrl, placeholder: 'http://电脑局域网IP:8080/api' })
-          .height(48)
-          .backgroundColor('#F8FAFF')
-          .borderRadius(14)
-          .onChange((value: string) => {
-            this.apiBaseUrl = value
-          })
-        Button('应用地址并刷新')
-          .height(44)
-          .borderRadius(16)
-          .onClick(() => {
-            this.api.setBaseUrl(this.apiBaseUrl)
-            this.refreshAll()
-          })
+      this.Header('我的', '财务画像与目标')
+      AppCard({ title: '账户' }) {
+        Text(this.userNickname)
+          .fontSize(28)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#111827')
+          .width('100%')
+        Text('你的预算和消费建议会基于这份画像生成。')
+          .fontSize(15)
+          .fontColor('#667085')
+          .width('100%')
       }
       AppCard({ title: '财务画像' }) {
         this.InputRow('月收入', this.monthlyIncome, (value: string) => {
@@ -550,7 +670,7 @@ struct Index {
           .onChange((value: string) => {
             this.goalName = value
           })
-        Button('保存画像')
+        Button(this.loading ? '保存中' : '保存画像')
           .height(46)
           .borderRadius(16)
           .backgroundColor('#111827')
@@ -563,9 +683,7 @@ struct Index {
         .borderRadius(16)
         .backgroundColor('#EF4444')
         .onClick(() => {
-          this.isAuthed = false
-          this.api.setToken('')
-          this.message = '已退出登录'
+          this.logout()
         })
     }
   }
@@ -573,10 +691,10 @@ struct Index {
   @Builder
   BottomNav() {
     Row() {
-      this.NavButton(0, '首页', '⌂')
-      this.NavButton(1, '账单', '☰')
-      this.NavButton(2, 'AI建议', '✦')
-      this.NavButton(3, '我的', '●')
+      this.NavButton(0, '首页', 'H')
+      this.NavButton(1, '账单', 'B')
+      this.NavButton(2, 'AI建议', 'AI')
+      this.NavButton(3, '我的', 'M')
     }
     .height(72)
     .margin({ left: 18, right: 18, bottom: 16 })
@@ -590,7 +708,8 @@ struct Index {
   NavButton(index: number, label: string, icon: string) {
     Column({ space: 3 }) {
       Text(icon)
-        .fontSize(22)
+        .fontSize(index === 2 ? 15 : 18)
+        .fontWeight(FontWeight.Bold)
         .fontColor(this.activeTab === index ? '#3478F6' : '#A8B2C3')
       Text(label)
         .fontSize(12)
@@ -610,6 +729,7 @@ struct Index {
         this.loadBills()
       } else if (index === 2) {
         this.loadReport()
+        this.loadWishlist()
       }
     })
   }
@@ -628,7 +748,7 @@ struct Index {
       }
       .alignItems(HorizontalAlign.Start)
       Blank()
-      Text(this.loading ? '加载中' : '在线')
+      Text(this.loading ? '处理中' : '已同步')
         .fontSize(13)
         .fontColor(this.loading ? '#F97316' : '#16B88F')
         .padding({ left: 12, right: 12, top: 7, bottom: 7 })
@@ -690,7 +810,7 @@ struct Index {
   RiskCard() {
     AppCard({ title: '高风险支出' }) {
       if (this.risks.length === 0) {
-        this.Info('暂无风险类别。保存几笔账单后这里会显示支出重点。')
+        this.Info('暂无风险类别。保存几笔账单后，这里会显示本月支出重点。')
       } else {
         ForEach(this.risks, (item: RiskRow) => {
           Row() {
@@ -722,7 +842,7 @@ struct Index {
   RecentBills(canDelete: boolean) {
     AppCard({ title: canDelete ? '全部账单' : '最近账单' }) {
       if (this.bills.length === 0) {
-        this.Info('还没有账单，去“账单”页输入一句话试试。')
+        this.Info('还没有账单。去“账单”页输入一句话，先记一笔试试。')
       } else {
         ForEach(this.bills, (item: BillRow) => {
           Row() {
@@ -841,17 +961,17 @@ struct Index {
   parseFirstInsight(value: Object): string {
     const array = value as Array<Record<string, Object>>
     if (array.length === 0) {
-      return '暂无 AI 建议'
+      return '暂无 AI 建议。'
     }
     const row = array[0]
     return `${this.asString(row['title'], 'AI 建议')}：${this.asString(row['content'], '')}`
   }
 
   judgementText(value: string): string {
-    if (value === 'MUST_SPEND') return '必须花'
-    if (value === 'SPEND_LESS') return '建议少花'
-    if (value === 'NOT_RECOMMENDED') return '不建议花'
-    if (value === 'DELAY') return '延后花'
+    if (value === 'MUST_SPEND') return '必要'
+    if (value === 'SPEND_LESS') return '少花'
+    if (value === 'NOT_RECOMMENDED') return '不建议'
+    if (value === 'DELAY') return '等等'
     return '合理'
   }
 
@@ -863,8 +983,8 @@ struct Index {
 
   decisionText(value: string): string {
     if (value === 'NOT_RECOMMENDED') return '不建议花'
-    if (value === 'DELAY') return '建议延后'
-    if (value === 'SPEND_LESS') return '建议谨慎'
+    if (value === 'DELAY') return '建议等等看'
+    if (value === 'SPEND_LESS') return '可以少花点'
     return '可以考虑'
   }
 
@@ -908,19 +1028,43 @@ struct Index {
     return value
   }
 
-  errText(err: Object): string {
+  friendlyError(err: Object): string {
     if (err instanceof ApiError) {
+      if (err.status === 401 || err.status === 403) {
+        this.isAuthed = false
+        this.api.setToken('')
+        this.clearSessionOnly()
+      }
       return err.message
     }
     if (err instanceof Error) {
       return err.message
     }
-    return '请求失败，请检查后端地址和网络'
+    return '服务暂时不可用，请稍后再试。'
   }
 
   toast(text: string): void {
     promptAction.showToast({ message: text, duration: 2200 })
     this.message = text
+  }
+
+  async store(): Promise<preferences.Preferences> {
+    const context = getContext(this) as common.UIAbilityContext
+    return preferences.getPreferences(context, 'money_wise_user')
+  }
+
+  async saveSession(token: string, nickname: string): Promise<void> {
+    const store = await this.store()
+    await store.put('token', token)
+    await store.put('nickname', nickname)
+    await store.flush()
+  }
+
+  async clearSessionOnly(): Promise<void> {
+    const store = await this.store()
+    await store.delete('token')
+    await store.flush()
+    this.api.setToken('')
   }
 }
 

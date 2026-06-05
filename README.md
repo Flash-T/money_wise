@@ -28,7 +28,7 @@ cd server
 mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
-手机和电脑需在同一 Wi-Fi，App 里的 API 地址填写电脑 WLAN IP，例如：
+手机和电脑需在同一 Wi-Fi。鸿蒙端默认服务地址已内置在 `harmony/entry/src/main/ets/common/AppConfig.ets`，用户界面不需要填写后端地址。当前本地体验默认值：
 
 ```text
 http://192.168.0.34:8080/api

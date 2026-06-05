@@ -1,4 +1,5 @@
 import http from '@ohos.net.http';
+import { DEFAULT_API_BASE_URL } from './AppConfig';
 
 export class ApiError extends Error {
   status: number = 0
@@ -10,7 +11,7 @@ export class ApiError extends Error {
 }
 
 export class ApiClient {
-  private baseUrl: string = 'http://192.168.0.34:8080/api'
+  private baseUrl: string = DEFAULT_API_BASE_URL
   private token: string = ''
 
   setBaseUrl(baseUrl: string): void {
@@ -71,7 +72,7 @@ export class ApiClient {
       if (err instanceof ApiError) {
         throw err
       }
-      throw new ApiError(0, `无法连接后端：${this.baseUrl}。请确认后端已启动，手机和电脑在同一 Wi-Fi，并允许 8080 端口访问。`)
+      throw new ApiError(0, '服务暂时不可用，请稍后再试。')
     } finally {
       request.destroy()
     }
@@ -85,7 +86,20 @@ export class ApiClient {
         return message.toString()
       }
     } catch (err) {
-      return `请求失败：${status}`
+      return this.fallbackMessage(status)
+    }
+    return this.fallbackMessage(status)
+  }
+
+  private fallbackMessage(status: number): string {
+    if (status === 401 || status === 403) {
+      return '登录状态已过期，请重新登录。'
+    }
+    if (status === 404) {
+      return '服务暂时不可用，请稍后再试。'
+    }
+    if (status >= 500) {
+      return '服务开小差了，请稍后再试。'
     }
     return `请求失败：${status}`
   }
