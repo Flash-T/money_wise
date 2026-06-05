@@ -10,15 +10,17 @@ class BillRow {
   title: string = ''
   time: string = ''
   amount: string = ''
+  categoryName: string = ''
   tag: string = ''
   tone: string = '#18B981'
   icon: Resource = $r('app.media.mw_bubble_tea')
 
-  constructor(id: number, title: string, time: string, amount: string, tag: string, tone: string, icon: Resource) {
+  constructor(id: number, title: string, time: string, amount: string, categoryName: string, tag: string, tone: string, icon: Resource) {
     this.id = id
     this.title = title
     this.time = time
     this.amount = amount
+    this.categoryName = categoryName
     this.tag = tag
     this.tone = tone
     this.icon = icon
@@ -1202,85 +1204,76 @@ struct Index {
   @Builder
   BestWorstCards() {
     Row({ space: 14 }) {
-      Column({ space: 12 }) {
-        Text('👍  最值得花的一笔')
-          .fontSize(17)
-          .fontWeight(FontWeight.Bold)
-          .fontColor('#18B981')
-          .width('100%')
-        Row({ space: 12 }) {
-          Image($r('app.media.mw_sneakers'))
-            .width(66)
-            .height(66)
-          Column({ space: 5 }) {
-            Text('运动鞋')
-              .fontSize(17)
-              .fontWeight(FontWeight.Bold)
-              .fontColor('#101A33')
-            Text('购物')
-              .fontSize(13)
-              .fontColor('#73809A')
-            Text('投资自己，长期受益')
-              .fontSize(12)
-              .fontColor('#18B981')
-              .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-              .backgroundColor('#EAFBF3')
-              .borderRadius(14)
-          }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
-          Text('¥298.00')
-            .fontSize(17)
-            .fontWeight(FontWeight.Bold)
-            .fontColor('#101A33')
-        }
-      }
-      .layoutWeight(1)
-      .padding(16)
-      .backgroundColor('#F4FFFA')
-      .border({ width: 1, color: '#BDEDD8' })
-      .borderRadius(24)
-
-      Column({ space: 12 }) {
-        Text('👎  最不建议花的一笔')
-          .fontSize(17)
-          .fontWeight(FontWeight.Bold)
-          .fontColor('#F97316')
-          .width('100%')
-        Row({ space: 12 }) {
-          Image($r('app.media.mw_takeout'))
-            .width(66)
-            .height(66)
-          Column({ space: 5 }) {
-            Text('奶茶')
-              .fontSize(17)
-              .fontWeight(FontWeight.Bold)
-              .fontColor('#101A33')
-            Text('餐饮')
-              .fontSize(13)
-              .fontColor('#73809A')
-            Text('冲动消费，频次过高')
-              .fontSize(12)
-              .fontColor('#F97316')
-              .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-              .backgroundColor('#FFF3E8')
-              .borderRadius(14)
-          }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
-          Text('¥28.00')
-            .fontSize(17)
-            .fontWeight(FontWeight.Bold)
-            .fontColor('#101A33')
-        }
-      }
-      .layoutWeight(1)
-      .padding(16)
-      .backgroundColor('#FFF9F4')
-      .border({ width: 1, color: '#FFD7B5' })
-      .borderRadius(24)
+      this.ReportBillHighlightCard('👍  最值得花的一笔', this.bestBill(), '#18B981', '#F4FFFA', '#BDEDD8', '合理支出，长期受益')
+      this.ReportBillHighlightCard('👎  最不建议花的一笔', this.worstBill(), '#F97316', '#FFF9F4', '#FFD7B5', '冲动消费，建议复盘')
     }
     .width('100%')
+  }
+
+  @Builder
+  ReportBillHighlightCard(title: string, item: BillRow, color: string, bg: string, border: string, emptyHint: string) {
+    Column({ space: 12 }) {
+      Text(title)
+        .fontSize(17)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(color)
+        .width('100%')
+      if (item.id === 0) {
+        Column({ space: 8 }) {
+          Image($r('app.media.mw_ai_robot'))
+            .width(64)
+            .height(64)
+          Text('暂无账单')
+            .fontSize(16)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#101A33')
+          Text('多记几笔后自动分析')
+            .fontSize(12)
+            .fontColor('#73809A')
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Center)
+      } else {
+        Row({ space: 12 }) {
+          Image(item.icon)
+            .width(66)
+            .height(66)
+          Column({ space: 5 }) {
+            Text(item.title)
+              .fontSize(17)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#101A33')
+              .maxLines(1)
+            Text(item.categoryName)
+              .fontSize(13)
+              .fontColor('#73809A')
+            Text(item.tag.length > 0 ? item.tag : emptyHint)
+              .fontSize(12)
+              .fontColor(color)
+              .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+              .backgroundColor(color === '#18B981' ? '#EAFBF3' : '#FFF3E8')
+              .borderRadius(14)
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+          Column({ space: 4 }) {
+            Text(item.amount)
+              .fontSize(17)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#101A33')
+            Text(item.time)
+              .fontSize(12)
+              .fontColor('#8A96AC')
+          }
+          .alignItems(HorizontalAlign.End)
+        }
+      }
+    }
+    .layoutWeight(1)
+    .padding(16)
+    .backgroundColor(bg)
+    .border({ width: 1, color: border })
+    .borderRadius(24)
   }
 
   @Builder
@@ -2263,14 +2256,16 @@ struct Index {
       const row = array[i]
       const judgement = this.asString(row['aiJudgement'], 'OK_SPEND')
       const merchant = this.asString(row['merchant'], '账单')
+      const categoryName = this.asString(row['categoryName'], '其他')
       result.push(new BillRow(
         this.asNumber(row['id']),
         merchant,
         this.shortTime(this.asString(row['consumeTime'], '')),
         this.money(row['amount']),
+        categoryName,
         this.judgementText(judgement),
         this.judgementColor(judgement),
-        this.iconFor(merchant)
+        this.iconFor(categoryName.length > 0 ? categoryName : merchant)
       ))
     }
     return result
@@ -2422,6 +2417,38 @@ struct Index {
       return $r('app.media.mw_ai_robot')
     }
     return this.categoryShares[0].icon
+  }
+
+  bestBill(): BillRow {
+    for (let i = 0; i < this.bills.length; i++) {
+      const item = this.bills[i]
+      if (item.tone === '#18B981') {
+        return item
+      }
+    }
+    if (this.bills.length > 0) {
+      return this.bills[this.bills.length - 1]
+    }
+    return new BillRow(0, '', '', '', '', '', '#18B981', $r('app.media.mw_ai_robot'))
+  }
+
+  worstBill(): BillRow {
+    for (let i = 0; i < this.bills.length; i++) {
+      const item = this.bills[i]
+      if (item.tone === '#EF4444') {
+        return item
+      }
+    }
+    for (let i = 0; i < this.bills.length; i++) {
+      const item = this.bills[i]
+      if (item.tone === '#F97316') {
+        return item
+      }
+    }
+    if (this.bills.length > 0) {
+      return this.bills[0]
+    }
+    return new BillRow(0, '', '', '', '', '', '#F97316', $r('app.media.mw_ai_robot'))
   }
 
   iconFor(value: string): Resource {
