@@ -1,6 +1,7 @@
 import promptAction from '@ohos.promptAction';
 import preferences from '@ohos.data.preferences';
 import common from '@ohos.app.ability.common';
+import picker from '@ohos.file.picker';
 import { ApiClient, ApiError } from '../common/ApiClient';
 import { APP_NAME } from '../common/AppConfig';
 
@@ -304,6 +305,60 @@ struct Index {
     this.importNote = source === 'SCREENSHOT' ? '截图识别会提取交易文本后进入同一套账单分析流程。' : '已读取示例账单，可直接预览或保存。'
     this.billMode = 'QUICK'
     await this.previewQuickText()
+  }
+
+  async selectBillFile(): Promise<void> {
+    this.loading = true
+    try {
+      const documentPicker = new picker.DocumentViewPicker()
+      const uris = await documentPicker.select()
+      if (uris.length === 0) {
+        this.toast('未选择账单文件。')
+        return
+      }
+      const fileUri = uris[0]
+      const raw = await this.api.uploadFile('/import/file?source=FILE', fileUri, this.fileName(fileUri, 'bill.csv'), 'text/plain')
+      const result = JSON.parse(raw) as Record<string, Object>
+      this.importNote = `文件导入成功，已识别 ${this.asString(result['totalCount'], '0')} 笔账单。`
+      await this.loadDashboard()
+      await this.loadBills()
+      await this.loadReport()
+      this.billMode = 'QUICK'
+      this.toast('账单文件已导入。')
+    } catch (err) {
+      this.toast(this.friendlyError(err))
+    } finally {
+      this.loading = false
+    }
+  }
+
+  async selectScreenshot(): Promise<void> {
+    this.loading = true
+    try {
+      const photoPicker = new picker.PhotoViewPicker()
+      const options = new picker.PhotoSelectOptions()
+      options.MIMEType = picker.PhotoViewMIMETypes.IMAGE_TYPE
+      options.maxSelectNumber = 1
+      const result = await photoPicker.select(options)
+      if (result.photoUris.length === 0) {
+        this.toast('未选择截图。')
+        return
+      }
+      const fileUri = result.photoUris[0]
+      const raw = await this.api.uploadFile('/import/screenshot', fileUri, this.fileName(fileUri, 'screenshot.png'), 'image/png')
+      const parsed = JSON.parse(raw) as Record<string, Object>
+      const importResult = parsed['importResult'] as Record<string, Object>
+      this.importNote = `截图识别完成，已导入 ${this.asString(importResult['totalCount'], '0')} 笔交易。`
+      await this.loadDashboard()
+      await this.loadBills()
+      await this.loadReport()
+      this.billMode = 'QUICK'
+      this.toast('截图账单已导入。')
+    } catch (err) {
+      this.toast(this.friendlyError(err))
+    } finally {
+      this.loading = false
+    }
   }
 
   async deleteBill(id: number): Promise<void> {
@@ -677,11 +732,11 @@ struct Index {
           .width('100%')
         GlassCard() {
           this.MenuRow($r('app.media.mw_trophy'), '文件导入', '支持 Excel、CSV 等账单文件', () => {
-            this.importDemo('FILE')
+            this.selectBillFile()
           })
           this.Separator()
           this.MenuRow($r('app.media.mw_transit'), '截图识别', '智能识别截图中的交易记录', () => {
-            this.importDemo('SCREENSHOT')
+            this.selectScreenshot()
           })
           this.Separator()
           this.MenuRow($r('app.media.mw_bubble_tea'), '粘贴文本', '复制账单内容，自动识别导入', () => {
@@ -1960,6 +2015,15 @@ struct Index {
       return value.substring(0, 16).replace('T', ' ')
     }
     return value
+  }
+
+  fileName(uri: string, fallback: string): string {
+    const clean = uri.split('?')[0]
+    const index = clean.lastIndexOf('/')
+    if (index >= 0 && index < clean.length - 1) {
+      return clean.substring(index + 1)
+    }
+    return fallback
   }
 
   friendlyError(err: Object): string {

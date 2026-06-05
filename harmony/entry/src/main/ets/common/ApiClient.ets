@@ -46,6 +46,43 @@ export class ApiClient {
     return this.request(path, http.RequestMethod.DELETE, '')
   }
 
+  async uploadFile(path: string, fileUri: string, fileName: string, contentType: string): Promise<string> {
+    const request = http.createHttp()
+    const headers: Record<string, string> = {}
+    if (this.token.length > 0) {
+      headers['Authorization'] = `Bearer ${this.token}`
+    }
+    try {
+      const response = await request.request(this.baseUrl + path, {
+        method: http.RequestMethod.POST,
+        header: headers,
+        multiFormDataList: [
+          {
+            name: 'file',
+            contentType: contentType,
+            remoteFileName: fileName,
+            filePath: fileUri
+          }
+        ],
+        connectTimeout: 12000,
+        readTimeout: 30000
+      })
+      const status = response.responseCode
+      const result = response.result.toString()
+      if (status >= 200 && status < 300) {
+        return result
+      }
+      throw new ApiError(status, this.errorMessage(result, status))
+    } catch (err) {
+      if (err instanceof ApiError) {
+        throw err
+      }
+      throw new ApiError(0, '文件上传失败，请重新选择后再试。')
+    } finally {
+      request.destroy()
+    }
+  }
+
   private async request(path: string, method: http.RequestMethod, body: string): Promise<string> {
     const request = http.createHttp()
     const headers: Record<string, string> = {
