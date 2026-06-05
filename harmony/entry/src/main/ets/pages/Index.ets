@@ -41,6 +41,30 @@ class RiskRow {
   }
 }
 
+class WishlistRow {
+  id: number = 0
+  itemName: string = ''
+  amount: string = ''
+  decision: string = ''
+  reason: string = ''
+  status: string = ''
+
+  constructor(id: number, itemName: string, amount: string, decision: string, reason: string, status: string) {
+    this.id = id
+    this.itemName = itemName
+    this.amount = amount
+    this.decision = decision
+    this.reason = reason
+    this.status = status
+  }
+
+  statusText(): string {
+    if (this.status === 'BOUGHT') return '已购买'
+    if (this.status === 'GIVEN_UP') return '已放弃'
+    return '冷静中'
+  }
+}
+
 class AuthPayload {
   username: string = ''
   password: string = ''
@@ -120,6 +144,7 @@ struct Index {
   @State decision: string = '等待判断'
   @State decisionReason: string = '输入想买的东西，让 AI 帮你判断。'
   @State wishlistNote: string = '还没有加入冷静清单的物品。'
+  @State wishlistItems: WishlistRow[] = []
 
   aboutToAppear(): void {
     this.restoreSession()
@@ -416,6 +441,7 @@ struct Index {
     try {
       const raw = await this.api.get('/wishlist')
       const rows = JSON.parse(raw) as Array<Record<string, Object>>
+      this.wishlistItems = this.parseWishlist(rows)
       if (rows.length === 0) {
         this.wishlistNote = '还没有加入冷静清单的物品。'
         return
@@ -424,6 +450,17 @@ struct Index {
       this.wishlistNote = `${this.asString(first['itemName'], '想买的东西')} 已在冷静清单，建议：${this.decisionText(this.asString(first['decision'], 'DELAY'))}`
     } catch (err) {
       this.wishlistNote = '冷静清单暂时无法加载。'
+      this.wishlistItems = []
+    }
+  }
+
+  async deleteWishlistItem(id: number): Promise<void> {
+    try {
+      await this.api.delete(`/wishlist/${id}`)
+      this.toast('已移出冷静清单。')
+      await this.loadWishlist()
+    } catch (err) {
+      this.toast(this.friendlyError(err))
     }
   }
 
@@ -1246,9 +1283,83 @@ struct Index {
         .onClick(() => {
           this.decidePurchase(false)
         })
-      this.Info(this.wishlistNote)
+      this.WishlistPanel()
     }
     .width('100%')
+  }
+
+  @Builder
+  WishlistPanel() {
+    GlassCard() {
+      Row() {
+        Column({ space: 4 }) {
+          Text('冷静清单')
+            .fontSize(22)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#101A33')
+          Text('放一放，再想想，避免冲动消费')
+            .fontSize(14)
+            .fontColor('#73809A')
+        }
+        .alignItems(HorizontalAlign.Start)
+        Blank()
+        Text(`${this.wishlistItems.length} 件`)
+          .fontSize(15)
+          .fontColor('#376BFF')
+          .padding({ left: 12, right: 12, top: 7, bottom: 7 })
+          .backgroundColor('#EEF4FF')
+          .borderRadius(16)
+      }
+      .width('100%')
+      if (this.wishlistItems.length === 0) {
+        this.Info(this.wishlistNote)
+      } else {
+        ForEach(this.wishlistItems, (item: WishlistRow) => {
+          Row({ space: 12 }) {
+            Image($r('app.media.mw_earbuds'))
+              .width(54)
+              .height(54)
+            Column({ space: 5 }) {
+              Row() {
+                Text(item.itemName)
+                  .fontSize(18)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor('#101A33')
+                Blank()
+                Text(item.amount)
+                  .fontSize(17)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor('#101A33')
+              }
+              .width('100%')
+              Text(`${item.decision} · ${item.statusText()}`)
+                .fontSize(13)
+                .fontColor(item.decision === '可以考虑' ? '#18B981' : '#F97316')
+              Text(item.reason)
+                .fontSize(13)
+                .lineHeight(18)
+                .fontColor('#73809A')
+                .maxLines(2)
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+            Button('移出')
+              .height(34)
+              .fontSize(13)
+              .fontColor('#EF4444')
+              .backgroundColor('#FFF0F0')
+              .borderRadius(16)
+              .onClick(() => {
+                this.deleteWishlistItem(item.id)
+              })
+          }
+          .padding(12)
+          .backgroundColor('#F8FAFF')
+          .border({ width: 1, color: '#E3E9F4' })
+          .borderRadius(18)
+        })
+      }
+    }
   }
 
   @Builder
@@ -1913,6 +2024,23 @@ struct Index {
     for (let i = 0; i < array.length; i++) {
       const row = array[i]
       result.push(`${this.asString(row['merchant'], '账单')} ${this.money(row['amount'])} · ${this.asString(row['categoryName'], '其他')}`)
+    }
+    return result
+  }
+
+  parseWishlist(value: Object): WishlistRow[] {
+    const array = value as Array<Record<string, Object>>
+    const result: WishlistRow[] = []
+    for (let i = 0; i < array.length; i++) {
+      const row = array[i]
+      result.push(new WishlistRow(
+        this.asNumber(row['id']),
+        this.asString(row['itemName'], '想买的东西'),
+        this.money(row['amount']),
+        this.decisionText(this.asString(row['decision'], 'DELAY')),
+        this.asString(row['reason'], '建议再冷静一下。'),
+        this.asString(row['status'], 'WAITING')
+      ))
     }
     return result
   }
